@@ -36,7 +36,7 @@ const IMG: GalleryItem[] = [
 ];
 
 export default function Landing() {
-    const { preloadTexture, startTransition } = usePageTransition();
+    const { isTransitioning, startTransition } = usePageTransition();
     const landingRef = useRef<HTMLElement>(null);
     const galleryRef = useRef<HTMLDivElement>(null);
     const introRef = useRef<HTMLDivElement>(null);
@@ -49,7 +49,6 @@ export default function Landing() {
     const splitRef = useRef<SplitText | null>(null);
     const introSplitRef = useRef<SplitText | null>(null);
     const [isLoaded, setIsLoaded] = useState(false);
-    const [leavingUrl, setLeavingUrl] = useState<string | null>(null);
 
     const handleLoadComplete = useCallback(() => {
         setIsLoaded(true);
@@ -67,22 +66,11 @@ export default function Landing() {
             if (!href || !href.startsWith("/")) return;
 
             const item = IMG.find((entry) => entry.href === href);
-            if (!item) return;
-
-            const cardInner =
-                anchor?.querySelector<HTMLElement>(`.${styles.cardInner}`) ?? anchor;
-            if (!cardInner) return;
+            const image = anchor?.querySelector("img");
+            if (!item?.targetId || !image) return;
 
             e.preventDefault();
-            const fromRect = cardInner.getBoundingClientRect();
-            setLeavingUrl(item.url);
-
-            startTransition({
-                imageSrc: item.url,
-                fromRect,
-                href,
-                targetId: item.targetId ?? "qr",
-            });
+            startTransition({ image, href, targetId: item.targetId });
         },
         [startTransition]
     );
@@ -91,7 +79,7 @@ export default function Landing() {
     useGSAP(
         () => {
             const gallery = galleryRef.current;
-            if (!gallery) return;
+            if (!gallery || hasFlippedRef.current) return;
 
             const cardInners = gsap.utils.toArray<HTMLElement>(
                 `.${styles.cardInner}`
@@ -143,10 +131,12 @@ export default function Landing() {
     // Flip
     useGSAP(
         () => {
-            if (!isLoaded || hasFlippedRef.current) return;
+            if (!isLoaded) return;
             const gallery = galleryRef.current;
             if (!gallery) return;
 
+            // Next reactivates the cached page on Back. Rebuild the loop without replaying the intro.
+            const returning = hasFlippedRef.current;
             hasFlippedRef.current = true;
 
             const cards = gsap.utils.toArray<HTMLElement>(`.${styles.card}`);
@@ -163,7 +153,7 @@ export default function Landing() {
                 cleanupLoopRef.current = null;
             };
 
-            if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            if (returning || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
                 gallery.dataset.phase = "expanded";
                 gsap.set(cardInners, { clipPath: "inset(0% 0% 0% 0%)" });
                 if (introRef.current) gsap.set(introRef.current, { autoAlpha: 1 });
@@ -171,9 +161,6 @@ export default function Landing() {
                 if (ctaLineRef.current) gsap.set(ctaLineRef.current, { scaleX: 1 });
                 cleanupLoopRef.current?.();
                 cleanupLoopRef.current = createInfiniteGallery({ gallery });
-                IMG.forEach((item) => {
-                    if (item.href) preloadTexture(item.url);
-                });
                 gsap.set(
                     gallery.querySelectorAll(`.${styles.cardTitle}`),
                     { autoAlpha: 1 }
@@ -247,9 +234,6 @@ export default function Landing() {
                     splitRef.current?.revert();
                     cleanupLoopRef.current?.();
                     cleanupLoopRef.current = createInfiniteGallery({ gallery });
-                    IMG.forEach((item) => {
-                        if (item.href) preloadTexture(item.url);
-                    });
 
                     const originalTitles = Array.from(
                         gallery.querySelectorAll<HTMLElement>(
@@ -287,7 +271,7 @@ export default function Landing() {
 
     return (
         <section
-            className={`${styles.landing} ${leavingUrl ? styles.isLeaving : ""}`}
+            className={`${styles.landing} ${isTransitioning ? styles.isLeaving : ""}`}
             ref={landingRef}
         >
             {!isLoaded && <Loader onComplete={handleLoadComplete} />}
@@ -360,6 +344,8 @@ export default function Landing() {
                                 {item.href ? (
                                     <Link
                                         href={item.href}
+                                        // Let the gallery handle both Next links and their DOM clones.
+                                        onNavigate={(event) => event.preventDefault()}
                                         className={styles.cardLink}
                                         draggable={false}
                                         aria-label={`Open ${item.title} case study`}

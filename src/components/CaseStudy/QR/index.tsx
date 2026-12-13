@@ -69,8 +69,7 @@ const PROJECT_META = [
 ] as const;
 
 export default function QR() {
-    const { transitionTargetId, registerTarget } = usePageTransition();
-    const isTransitionArrivalRef = useRef(transitionTargetId === "qr");
+    const { registerTarget } = usePageTransition();
     const qrRef = useRef<HTMLElement>(null);
     const heroImageWrapRef = useRef<HTMLDivElement>(null);
     const lenisRef = useRef<Lenis | null>(null);
@@ -218,20 +217,21 @@ export default function QR() {
                     }
                 };
 
-                if (isTransitionArrivalRef.current && heroWrap && heroImg) {
-                    // Hand off seamlessly from the flying WebGL PlaneGeometry mesh
+                const arriving = heroWrap && heroImg && registerTarget("qr", heroWrap, {
+                    onTextReveal: () => playHeroTextEntrance(),
+                    onArrive: () => {
+                        gsap.set(heroWrap, { autoAlpha: 1 });
+                        lenis?.start();
+                    },
+                });
+
+                if (arriving) {
+                    lenis?.stop();
                     gsap.set(heroWrap, {
                         clipPath: "inset(0% 0% 0% 0%)",
                         autoAlpha: 0,
                     });
                     gsap.set(heroImg, { scale: 1 });
-
-                    registerTarget("qr", heroWrap, {
-                        onTextReveal: () => playHeroTextEntrance(0),
-                        onArrive: () => {
-                            gsap.set(heroWrap, { autoAlpha: 1 });
-                        },
-                    });
                 } else {
                     if (heroWrap && heroImg) {
                         gsap.set(heroWrap, { clipPath: "inset(100% 0% 0% 0%)" });

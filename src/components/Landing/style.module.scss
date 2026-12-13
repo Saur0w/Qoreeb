@@ -7,16 +7,6 @@
   z-index: 1;
 }
 
-.isLeaving {
-  pointer-events: none;
-
-  .intro,
-  .card {
-    opacity: 0;
-    transition: opacity 0.25s ease;
-  }
-}
-
 .content {
   position: relative;
   height: 100%;
@@ -228,6 +218,44 @@
   object-fit: cover;
   user-select: none;
   pointer-events: none;
+}
+
+.isLeaving {
+  pointer-events: none;
+
+  .introCopy,
+  .cta,
+  .cardTitle {
+    animation: textExit 240ms ease-in both;
+  }
+
+  .cta {
+    animation-delay: 35ms;
+  }
+
+  .ctaLine {
+    scale: 0 1;
+    transition: scale 220ms ease-in;
+  }
+
+  .cardInner {
+    animation: galleryExit 300ms ease-in-out both;
+  }
+
+  .cardInner:has([data-flight-source]) {
+    visibility: hidden;
+  }
+}
+
+@keyframes textExit {
+  to {
+    opacity: 0;
+    translate: 0 -0.5em;
+  }
+}
+
+@keyframes galleryExit {
+  to { opacity: 0; }
 }
 
 @media (max-width: 768px) {

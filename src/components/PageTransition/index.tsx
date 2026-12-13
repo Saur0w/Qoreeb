@@ -16,423 +16,251 @@ import { vertexShader, fragmentShader } from "./shader";
 import styles from "./style.module.scss";
 
 export interface TransitionPayload {
-    imageSrc: string;
-    fromRect: DOMRect;
+    image: HTMLImageElement;
     href: string;
     targetId: string;
 }
 
-interface TargetEntry {
-    el: HTMLElement;
-    onTextReveal?: () => void;
-    onArrive?: () => void;
+interface TargetCallbacks {
+    onTextReveal: () => void;
+    onArrive: () => void;
 }
 
 interface ActiveJob {
     targetId: string;
-    imageSrc: string;
-    fromRect: DOMRect;
-    stage: "leaving" | "flying";
-    startedFlight: boolean;
+    image: HTMLImageElement;
+    texture: THREE.Texture | null;
+    tween?: gsap.core.Tween;
+    timeout?: number;
+    frame?: number;
 }
 
 interface PageTransitionContextValue {
     isTransitioning: boolean;
-    transitionTargetId: string | null;
-    preloadTexture: (src: string) => void;
     startTransition: (payload: TransitionPayload) => void;
     registerTarget: (
         targetId: string,
         el: HTMLElement | null,
-        callbacks?: { onTextReveal?: () => void; onArrive?: () => void }
-    ) => void;
+        callbacks?: TargetCallbacks
+    ) => boolean;
 }
 
 const PageTransitionContext = createContext<PageTransitionContextValue>({
     isTransitioning: false,
-    transitionTargetId: null,
-    preloadTexture: () => {},
     startTransition: () => {},
-    registerTarget: () => {},
+    registerTarget: () => false,
 });
 
 export function usePageTransition() {
     return useContext(PageTransitionContext);
 }
 
-function domRectToCenteredVec4(rect: DOMRect, vw: number, vh: number): THREE.Vector4 {
+const EXIT_DURATION = 0.3;
+const FLIGHT_DURATION = 1.25;
+const EXIT_PROGRESS = EXIT_DURATION / FLIGHT_DURATION;
+
+function centeredRect(rect: DOMRect) {
     return new THREE.Vector4(
-        rect.left + rect.width / 2 - vw / 2,
-        -(rect.top + rect.height / 2 - vh / 2),
+        rect.left + rect.width / 2 - window.innerWidth / 2,
+        window.innerHeight / 2 - rect.top - rect.height / 2,
         rect.width,
         rect.height
     );
 }
 
+function createStage(canvas: HTMLCanvasElement) {
+    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45);
+    const geometry = new THREE.PlaneGeometry(1, 1, 32, 80);
+    const uniforms = {
+        uProgress: { value: 0 },
+        uExitProgress: { value: EXIT_PROGRESS },
+        uStartRect: { value: new THREE.Vector4() },
+        uEndRect: { value: new THREE.Vector4() },
+        uTexture: { value: null as THREE.Texture | null },
+        uImageSize: { value: new THREE.Vector2() },
+        uOpacity: { value: 1 },
+    };
+    const material = new THREE.ShaderMaterial({
+        vertexShader,
+        fragmentShader,
+        uniforms,
+        side: THREE.DoubleSide,
+        transparent: true,
+    });
+    material.forceSinglePass = true;
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+
+    const resize = () => {
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(width, height, false);
+        camera.aspect = width / height;
+        camera.position.z = height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+        camera.far = camera.position.z * 4;
+        camera.updateProjectionMatrix();
+    };
+    resize();
+
+    return {
+        uniforms,
+        resize,
+        render: () => renderer.render(scene, camera),
+        dispose: () => {
+            geometry.dispose();
+            material.dispose();
+            renderer.dispose();
+        },
+    };
+}
+
 export function PageTransitionProvider({ children }: { children: ReactNode }) {
     const router = useRouter();
     const canvasRef = useRef<HTMLCanvasElement>(null);
-
-    const [isActive, setIsActive] = useState(false);
-    const [activeTargetId, setActiveTargetId] = useState<string | null>(null);
-
+    const stageRef = useRef<ReturnType<typeof createStage> | null>(null);
     const jobRef = useRef<ActiveJob | null>(null);
-    const targetsRef = useRef<Map<string, TargetEntry>>(new Map());
-    const textureCacheRef = useRef<Map<string, THREE.Texture>>(new Map());
-    const loaderRef = useRef<THREE.TextureLoader | null>(null);
-    const tweenRef = useRef<gsap.core.Tween | null>(null);
-    const timeoutRef = useRef<number | null>(null);
-    const rafRef = useRef<number | null>(null);
-
-    const glRef = useRef<{
-        renderer: THREE.WebGLRenderer;
-        scene: THREE.Scene;
-        camera: THREE.PerspectiveCamera;
-        mesh: THREE.Mesh;
-        material: THREE.ShaderMaterial;
-        geometry: THREE.PlaneGeometry;
-    } | null>(null);
-
-    const renderFrame = useCallback(() => {
-        const gl = glRef.current;
-        if (!gl) return;
-        gl.renderer.render(gl.scene, gl.camera);
-    }, []);
+    const [isActive, setIsActive] = useState(false);
 
     const clearJob = useCallback(() => {
-        if (timeoutRef.current !== null) {
-            window.clearTimeout(timeoutRef.current);
-            timeoutRef.current = null;
-        }
-        if (rafRef.current !== null) {
-            cancelAnimationFrame(rafRef.current);
-            rafRef.current = null;
-        }
-        tweenRef.current?.kill();
-        tweenRef.current = null;
+        const job = jobRef.current;
+        if (!job) return;
+        window.clearTimeout(job.timeout);
+        if (job.frame !== undefined) cancelAnimationFrame(job.frame);
+        job.tween?.kill();
+        job.texture?.dispose();
+        if (stageRef.current) stageRef.current.uniforms.uTexture.value = null;
+        delete job.image.dataset.flightSource;
         jobRef.current = null;
-        setActiveTargetId(null);
         setIsActive(false);
-        const gl = glRef.current;
-        if (gl) {
-            gl.renderer.clear();
-        }
     }, []);
-
-    const ensureGL = useCallback(() => {
-        if (glRef.current) return glRef.current;
-        const canvas = canvasRef.current;
-        if (!canvas) return null;
-
-        const renderer = new THREE.WebGLRenderer({
-            canvas,
-            alpha: true,
-            antialias: true,
-            powerPreference: "high-performance",
-        });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-        renderer.outputColorSpace = THREE.SRGBColorSpace;
-
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-        renderer.setSize(vw, vh, false);
-
-        const scene = new THREE.Scene();
-        const fov = 45;
-        const dist = vh / (2 * Math.tan((fov * Math.PI) / 360));
-        const camera = new THREE.PerspectiveCamera(fov, vw / vh, 1, dist * 4);
-        camera.position.set(0, 0, dist);
-
-        const geometry = new THREE.PlaneGeometry(1, 1, 64, 64);
-        const material = new THREE.ShaderMaterial({
-            vertexShader,
-            fragmentShader,
-            transparent: true,
-            depthTest: false,
-            depthWrite: false,
-            uniforms: {
-                uProgress: { value: 0 },
-                uStartRect: { value: new THREE.Vector4(0, 0, 1, 1) },
-                uEndRect: { value: new THREE.Vector4(0, 0, 1, 1) },
-                uViewport: { value: new THREE.Vector2(vw, vh) },
-                uTexture: { value: null },
-                uImageSize: { value: new THREE.Vector2(1, 1) },
-                uOpacity: { value: 1 },
-            },
-        });
-
-        const mesh = new THREE.Mesh(geometry, material);
-        mesh.frustumCulled = false;
-        scene.add(mesh);
-
-        glRef.current = { renderer, scene, camera, mesh, material, geometry };
-        return glRef.current;
-    }, []);
-
-    const loadTexture = useCallback((src: string): Promise<THREE.Texture> => {
-        const cached = textureCacheRef.current.get(src);
-        if (cached) return Promise.resolve(cached);
-
-        if (!loaderRef.current) {
-            loaderRef.current = new THREE.TextureLoader();
-        }
-
-        return new Promise((resolve, reject) => {
-            loaderRef.current!.load(
-                src,
-                (tex) => {
-                    tex.colorSpace = THREE.SRGBColorSpace;
-                    tex.minFilter = THREE.LinearFilter;
-                    tex.magFilter = THREE.LinearFilter;
-                    tex.generateMipmaps = false;
-                    textureCacheRef.current.set(src, tex);
-                    resolve(tex);
-                },
-                undefined,
-                reject
-            );
-        });
-    }, []);
-
-    const preloadTexture = useCallback(
-        (src: string) => {
-            void loadTexture(src).catch(() => {});
-        },
-        [loadTexture]
-    );
-
-    const launchFlight = useCallback(
-        (job: ActiveJob, target: TargetEntry) => {
-            if (job.startedFlight) return;
-            const gl = ensureGL();
-            if (!gl) {
-                target.onArrive?.();
-                clearJob();
-                return;
-            }
-
-            const vw = window.innerWidth;
-            const vh = window.innerHeight;
-            const toRect = target.el.getBoundingClientRect();
-
-            if (toRect.width <= 0 || toRect.height <= 0) {
-                target.onArrive?.();
-                clearJob();
-                return;
-            }
-
-            job.startedFlight = true;
-            job.stage = "flying";
-
-            gl.material.uniforms.uStartRect.value.copy(
-                domRectToCenteredVec4(job.fromRect, vw, vh)
-            );
-            gl.material.uniforms.uEndRect.value.copy(
-                domRectToCenteredVec4(toRect, vw, vh)
-            );
-            gl.material.uniforms.uViewport.value.set(vw, vh);
-            gl.material.uniforms.uProgress.value = 0;
-            gl.material.uniforms.uOpacity.value = 1;
-            renderFrame();
-
-            tweenRef.current?.kill();
-            let textRevealed = false;
-            tweenRef.current = gsap.to(gl.material.uniforms.uProgress, {
-                value: 1,
-                duration: 1.05,
-                ease: "power1.inOut",
-                onUpdate: () => {
-                    renderFrame();
-                    if (!textRevealed && gl.material.uniforms.uProgress.value >= 0.72) {
-                        textRevealed = true;
-                        target.onTextReveal?.();
-                    }
-                },
-                onComplete: () => {
-                    if (!textRevealed) {
-                        textRevealed = true;
-                        target.onTextReveal?.();
-                    }
-                    target.onArrive?.();
-                    tweenRef.current = gsap.to(gl.material.uniforms.uOpacity, {
-                        value: 0,
-                        duration: 0.16,
-                        ease: "power2.out",
-                        onUpdate: renderFrame,
-                        onComplete: clearJob,
-                    });
-                },
-            });
-        },
-        [clearJob, ensureGL, renderFrame]
-    );
-
-    const registerTarget = useCallback(
-        (
-            targetId: string,
-            el: HTMLElement | null,
-            callbacks?: { onTextReveal?: () => void; onArrive?: () => void }
-        ) => {
-            if (!el) {
-                targetsRef.current.delete(targetId);
-                if (
-                    rafRef.current !== null &&
-                    jobRef.current?.targetId === targetId &&
-                    !jobRef.current.startedFlight
-                ) {
-                    cancelAnimationFrame(rafRef.current);
-                    rafRef.current = null;
-                }
-                return;
-            }
-
-            const entry: TargetEntry = {
-                el,
-                onTextReveal: callbacks?.onTextReveal,
-                onArrive: callbacks?.onArrive,
-            };
-            targetsRef.current.set(targetId, entry);
-
-            const job = jobRef.current;
-            if (job && job.targetId === targetId && !job.startedFlight) {
-                if (timeoutRef.current !== null) {
-                    window.clearTimeout(timeoutRef.current);
-                    timeoutRef.current = null;
-                }
-                if (rafRef.current !== null) {
-                    cancelAnimationFrame(rafRef.current);
-                }
-                rafRef.current = requestAnimationFrame(() => {
-                    rafRef.current = null;
-                    const currentJob = jobRef.current;
-                    if (!currentJob || currentJob.targetId !== targetId) return;
-                    launchFlight(currentJob, entry);
-                });
-            }
-        },
-        [launchFlight]
-    );
 
     const startTransition = useCallback(
-        async ({ imageSrc, fromRect, href, targetId }: TransitionPayload) => {
+        ({ image, href, targetId }: TransitionPayload) => {
             if (jobRef.current) return;
-
             if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
                 router.push(href);
                 return;
             }
 
-            const gl = ensureGL();
-            if (!gl) {
-                router.push(href);
-                return;
-            }
-
-            const job: ActiveJob = {
-                targetId,
-                imageSrc,
-                fromRect,
-                stage: "leaving",
-                startedFlight: false,
-            };
+            const job: ActiveJob = { image, targetId, texture: null };
             jobRef.current = job;
-            setActiveTargetId(targetId);
-            setIsActive(true);
+            const navigate = () => {
+                router.push(href);
+                // Release the overlay even if the destination fails to mount.
+                job.timeout = window.setTimeout(clearJob, 3000);
+            };
 
             try {
-                const texture = await loadTexture(imageSrc);
-                if (jobRef.current !== job) return;
-
-                const img = texture.image as
-                    | { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number }
-                    | undefined;
-                const iw = img?.naturalWidth || img?.width || fromRect.width;
-                const ih = img?.naturalHeight || img?.height || fromRect.height;
-
-                const vw = window.innerWidth;
-                const vh = window.innerHeight;
-
-                gl.material.uniforms.uTexture.value = texture;
-                gl.material.uniforms.uImageSize.value.set(iw, ih);
-                gl.material.uniforms.uStartRect.value.copy(
-                    domRectToCenteredVec4(fromRect, vw, vh)
-                );
-                gl.material.uniforms.uEndRect.value.copy(
-                    domRectToCenteredVec4(fromRect, vw, vh)
-                );
-                gl.material.uniforms.uViewport.value.set(vw, vh);
-                gl.material.uniforms.uProgress.value = 0;
-                gl.material.uniforms.uOpacity.value = 1;
-                renderFrame();
-
-                router.push(href);
-
-                // Fallback cleanup if target never mounts or stalls
-                timeoutRef.current = window.setTimeout(() => {
-                    if (jobRef.current === job && !job.startedFlight) {
-                        const target = targetsRef.current.get(job.targetId);
-                        target?.onTextReveal?.();
-                        target?.onArrive?.();
-                        clearJob();
-                    }
-                }, 2500);
+                if (canvasRef.current && image.naturalWidth) {
+                    const stage = stageRef.current ??= createStage(canvasRef.current);
+                    const { uniforms } = stage;
+                    // A srcset image's density-adjusted width can differ from its GPU upload size.
+                    const frame = document.createElement("canvas");
+                    frame.width = image.naturalWidth;
+                    frame.height = image.naturalHeight;
+                    const context = frame.getContext("2d");
+                    if (!context) throw new Error("Cannot capture the gallery image");
+                    context.drawImage(image, 0, 0, frame.width, frame.height);
+                    const texture = new THREE.CanvasTexture(frame);
+                    job.texture = texture;
+                    texture.colorSpace = THREE.SRGBColorSpace;
+                    uniforms.uTexture.value = texture;
+                    uniforms.uImageSize.value.set(image.naturalWidth, image.naturalHeight);
+                    uniforms.uStartRect.value.copy(centeredRect(image.getBoundingClientRect()));
+                    uniforms.uEndRect.value.copy(uniforms.uStartRect.value);
+                    uniforms.uProgress.value = 0;
+                    uniforms.uOpacity.value = 1;
+                    stage.render();
+                    image.dataset.flightSource = "";
+                    job.tween = gsap.to(uniforms.uProgress, {
+                        value: EXIT_PROGRESS,
+                        duration: EXIT_DURATION,
+                        ease: "none",
+                        onUpdate: stage.render,
+                        onComplete: navigate,
+                    });
+                }
             } catch {
-                clearJob();
-                router.push(href);
+                // The landing page can still fade out when WebGL is unavailable.
+                job.texture?.dispose();
+                job.texture = null;
             }
+            job.tween ??= gsap.delayedCall(EXIT_DURATION, navigate);
+            setIsActive(true);
         },
-        [clearJob, ensureGL, loadTexture, renderFrame, router]
+        [clearJob, router]
+    );
+
+    const registerTarget = useCallback(
+        (targetId: string, el: HTMLElement | null, callbacks?: TargetCallbacks) => {
+            const job = jobRef.current;
+            if (!job || job.targetId !== targetId) return false;
+            if (job.frame !== undefined) cancelAnimationFrame(job.frame);
+            if (!el || !callbacks) return false;
+
+            const stage = stageRef.current;
+            if (!stage || !job.texture) {
+                clearJob();
+                return false;
+            }
+
+            // Wait for route layout and scroll restoration before measuring the hero.
+            job.frame = requestAnimationFrame(() => {
+                window.clearTimeout(job.timeout);
+                const { uniforms } = stage;
+                uniforms.uEndRect.value.copy(centeredRect(el.getBoundingClientRect()));
+
+                let revealed = false;
+                job.tween = gsap.to(uniforms.uProgress, {
+                    value: 1,
+                    duration: FLIGHT_DURATION - EXIT_DURATION,
+                    ease: "none",
+                    onUpdate: () => {
+                        stage.render();
+                        if (!revealed && uniforms.uProgress.value >= 0.76) {
+                            revealed = true;
+                            callbacks.onTextReveal();
+                        }
+                    },
+                    onComplete: () => {
+                        callbacks.onArrive();
+                        job.tween = gsap.to(uniforms.uOpacity, {
+                            value: 0,
+                            duration: 0.12,
+                            onUpdate: stage.render,
+                            onComplete: clearJob,
+                        });
+                    },
+                });
+            });
+            return true;
+        },
+        [clearJob]
     );
 
     useEffect(() => {
         const handleResize = () => {
-            const gl = glRef.current;
-            if (!gl) return;
-            const vw = window.innerWidth;
-            const vh = window.innerHeight;
-            const dist = vh / (2 * Math.tan((45 * Math.PI) / 360));
-            gl.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-            gl.renderer.setSize(vw, vh, false);
-            gl.camera.aspect = vw / vh;
-            gl.camera.position.set(0, 0, dist);
-            gl.camera.far = dist * 4;
-            gl.camera.updateProjectionMatrix();
-            gl.material.uniforms.uViewport.value.set(vw, vh);
-            if (jobRef.current) renderFrame();
+            stageRef.current?.resize();
+            if (jobRef.current?.texture) stageRef.current?.render();
         };
-
         window.addEventListener("resize", handleResize);
         window.addEventListener("popstate", clearJob);
         return () => {
             window.removeEventListener("resize", handleResize);
             window.removeEventListener("popstate", clearJob);
-        };
-    }, [clearJob, renderFrame]);
-
-    useEffect(() => {
-        const textureCache = textureCacheRef.current;
-        return () => {
             clearJob();
-            textureCache.forEach((tex) => tex.dispose());
-            textureCache.clear();
-            if (glRef.current) {
-                glRef.current.geometry.dispose();
-                glRef.current.material.dispose();
-                glRef.current.renderer.dispose();
-                glRef.current = null;
-            }
+            stageRef.current?.dispose();
+            stageRef.current = null;
         };
     }, [clearJob]);
 
     return (
         <PageTransitionContext.Provider
-            value={{
-                isTransitioning: isActive,
-                transitionTargetId: activeTargetId,
-                preloadTexture,
-                startTransition,
-                registerTarget,
-            }}
+            value={{ isTransitioning: isActive, startTransition, registerTarget }}
         >
             {children}
             <div
