@@ -28,17 +28,30 @@ const BIO_PARAGRAPHS = [
 ] as const;
 
 const SERVICES = [
-    { label: "Art direction" },
-    { label: "Web design" },
-    { label: "Motion design", sub: "(Animation)" },
-    { label: "Web Development" },
+    "Art direction",
+    "Web design",
+    "Motion design",
+    "(Animation)",
+    "Web Development",
+] as const;
+
+const CLIENT_STUDIOS = [
+    "Tetrotom,",
+    "Layertwo, and",
+    "Studio Duo.",
 ] as const;
 
 const SOCIAL_LINKS = [
     { label: "LinkedIn", href: "https://www.linkedin.com/in/qoreebullah/" },
-    { label: "Instagram", href: "https://www.instagram.com/qoreeb.creative?dmpr=cjQxZDliYmNhZGQw" },
+    {
+        label: "Instagram",
+        href: "https://www.instagram.com/qoreeb.creative?dmpr=cjQxZDliYmNhZGQw",
+    },
     { label: "Twitter/X", href: "https://x.com/QoreebA" },
-    { label: "Contra", href: "https://contra.com/abubakar_qoreebullah_4z69sq04" },
+    {
+        label: "Contra",
+        href: "https://contra.com/abubakar_qoreebullah_4z69sq04",
+    },
 ] as const;
 
 type SectionId = (typeof SIDEBAR_SECTIONS)[number]["id"];
@@ -52,6 +65,8 @@ export default function AboutClient() {
     const scrollToSection = (id: SectionId) => {
         const target = document.getElementById(id);
         if (!target) return;
+
+        setActiveSection(id);
 
         if (lenisRef.current) {
             lenisRef.current.scrollTo(target, { offset: -110 });
@@ -69,9 +84,9 @@ export default function AboutClient() {
     };
 
     useGSAP(
-        () => {
+        (_, contextSafe) => {
             const container = aboutRef.current;
-            if (!container) return;
+            if (!container || !contextSafe) return;
 
             const reducedMotion = window.matchMedia(
                 "(prefers-reduced-motion: reduce)"
@@ -90,168 +105,222 @@ export default function AboutClient() {
                 gsap.ticker.add(lenisTick);
             }
 
+            let isCancelled = false;
+            let mm: gsap.MatchMedia | null = null;
             const splits: SplitText[] = [];
-            const mm = gsap.matchMedia();
 
-            const revealSplitBlock = (
-                el: HTMLElement,
-                options?: { delay?: number; stagger?: number; duration?: number }
-            ) => {
-                const split = SplitText.create(el, {
-                    type: "lines",
-                    mask: "lines",
-                });
-                splits.push(split);
+            const initAnimations = contextSafe(() => {
+                if (isCancelled) return;
 
-                gsap.set(el, { autoAlpha: 1 });
+                mm = gsap.matchMedia();
 
-                return gsap.from(split.lines, {
-                    yPercent: 110,
-                    duration: options?.duration ?? 0.75,
-                    stagger: options?.stagger ?? 0.045,
-                    delay: options?.delay ?? 0,
-                    ease: "power3.out",
-                    clearProps: "transform",
-                    onComplete: () => {
-                        split.revert();
-                    },
-                });
-            };
+                const revealParagraph = (
+                    el: HTMLElement,
+                    options?: { delay?: number; stagger?: number; duration?: number }
+                ) => {
+                    const isIndented = el.classList.contains(styles.indented);
 
-            mm.add("(prefers-reduced-motion: reduce)", () => {
-                gsap.set(
-                    container.querySelectorAll(
-                        "[data-hero-reveal], [data-reveal], [data-link-reveal], [data-chrome-reveal]"
-                    ),
-                    { autoAlpha: 1, yPercent: 0 }
-                );
-                gsap.set(`.${styles.photoWrap}`, {
-                    clipPath: "inset(0% 0% 0% 0%)",
-                });
-                gsap.set(`.${styles.photo}`, { scale: 1 });
-            });
-
-            mm.add("(prefers-reduced-motion: no-preference)", () => {
-                const heroPhotoWrap = container.querySelector<HTMLElement>(
-                    `.${styles.photoWrap}`
-                );
-                const heroPhoto = container.querySelector<HTMLElement>(
-                    `.${styles.photo}`
-                );
-                const heroTextTargets = gsap.utils.toArray<HTMLElement>(
-                    "[data-hero-reveal]",
-                    container
-                );
-                const sidebarTargets = gsap.utils.toArray<HTMLElement>(
-                    "[data-chrome-reveal]",
-                    container
-                );
-
-                if (heroPhotoWrap && heroPhoto) {
-                    gsap.set(heroPhotoWrap, { clipPath: "inset(100% 0% 0% 0%)" });
-                    gsap.set(heroPhoto, { scale: 1.12 });
-
-                    gsap.to(heroPhotoWrap, {
-                        clipPath: "inset(0% 0% 0% 0%)",
-                        duration: 0.9,
-                        delay: 0.1,
-                        ease: "power3.inOut",
+                    const split = SplitText.create(el, {
+                        type: "lines",
+                        mask: "lines",
                     });
-                    gsap.to(heroPhoto, {
-                        scale: 1,
-                        duration: 1.1,
-                        delay: 0.1,
-                        ease: "power3.out",
-                    });
-                }
+                    splits.push(split);
 
-                heroTextTargets.forEach((el, index) => {
-                    revealSplitBlock(el, {
-                        delay: 0.18 + index * 0.08,
-                        duration: 0.75,
-                        stagger: 0.04,
-                    });
-                });
+                    gsap.set(split.lines, { whiteSpace: "nowrap" });
 
-                if (sidebarTargets.length > 0) {
-                    gsap.set(sidebarTargets, { autoAlpha: 1 });
-                    gsap.from(sidebarTargets, {
+                    if (isIndented && split.lines[0]) {
+                        gsap.set(split.lines[0], { textIndent: "1.75rem" });
+                    }
+
+                    gsap.set(el, { autoAlpha: 1 });
+
+                    return gsap.from(split.lines, {
                         yPercent: 110,
-                        duration: 0.65,
-                        stagger: 0.04,
-                        delay: 0.25,
+                        duration: options?.duration ?? 0.75,
+                        stagger: options?.stagger ?? 0.04,
+                        delay: options?.delay ?? 0,
+                        ease: "power3.out",
+                        clearProps: "transform",
+                        onComplete: () => {
+                            split.revert();
+                        },
+                    });
+                };
+
+                const revealLines = (
+                    els: HTMLElement[],
+                    options?: { delay?: number; stagger?: number; duration?: number }
+                ) => {
+                    if (els.length === 0) return;
+                    gsap.set(els, { autoAlpha: 1 });
+                    gsap.from(els, {
+                        yPercent: 110,
+                        duration: options?.duration ?? 0.7,
+                        stagger: options?.stagger ?? 0.045,
+                        delay: options?.delay ?? 0,
                         ease: "power3.out",
                         clearProps: "transform",
                     });
-                }
+                };
 
-                const scrollRows = gsap.utils.toArray<HTMLElement>(
-                    "[data-scroll-block]",
-                    container
-                );
+                mm.add("(prefers-reduced-motion: reduce)", () => {
+                    gsap.set(
+                        container.querySelectorAll(
+                            "[data-hero-line], [data-hero-paragraph], [data-line-reveal], [data-paragraph-reveal], [data-chrome-reveal]"
+                        ),
+                        { autoAlpha: 1, yPercent: 0 }
+                    );
+                    gsap.set(`.${styles.photoWrap}`, {
+                        clipPath: "inset(0% 0% 0% 0%)",
+                    });
+                    gsap.set(`.${styles.photo}`, { scale: 1 });
+                });
 
-                scrollRows.forEach((block) => {
-                    const splitTargets = [
-                        ...(block.matches("[data-reveal]") ? [block] : []),
-                        ...Array.from(block.querySelectorAll<HTMLElement>("[data-reveal]")),
-                    ];
-                    const linkTargets = Array.from(
-                        block.querySelectorAll<HTMLElement>("[data-link-reveal]")
+                mm.add("(prefers-reduced-motion: no-preference)", () => {
+                    const heroPhotoWrap = container.querySelector<HTMLElement>(
+                        `.${styles.photoWrap}`
+                    );
+                    const heroPhoto = container.querySelector<HTMLElement>(
+                        `.${styles.photo}`
+                    );
+                    const heroLines = gsap.utils.toArray<HTMLElement>(
+                        "[data-hero-line]",
+                        container
+                    );
+                    const heroParagraphs = gsap.utils.toArray<HTMLElement>(
+                        "[data-hero-paragraph]",
+                        container
+                    );
+                    const chromeTargets = gsap.utils.toArray<HTMLElement>(
+                        "[data-chrome-reveal]",
+                        container
                     );
 
-                    ScrollTrigger.create({
-                        trigger: block,
-                        start: "top 88%",
-                        once: true,
-                        onEnter: () => {
-                            splitTargets.forEach((el, i) => {
-                                revealSplitBlock(el, {
-                                    delay: i * 0.05,
-                                    duration: 0.75,
-                                    stagger: 0.045,
-                                });
-                            });
+                    if (heroPhotoWrap && heroPhoto) {
+                        gsap.set(heroPhotoWrap, { clipPath: "inset(100% 0% 0% 0%)" });
+                        gsap.set(heroPhoto, { scale: 1.12 });
 
-                            if (linkTargets.length > 0) {
-                                gsap.set(linkTargets, { autoAlpha: 1 });
-                                gsap.from(linkTargets, {
-                                    yPercent: 110,
+                        gsap.to(heroPhotoWrap, {
+                            clipPath: "inset(0% 0% 0% 0%)",
+                            duration: 0.9,
+                            delay: 0.1,
+                            ease: "power3.inOut",
+                        });
+                        gsap.to(heroPhoto, {
+                            scale: 1,
+                            duration: 1.1,
+                            delay: 0.1,
+                            ease: "power3.out",
+                        });
+                    }
+
+                    revealLines(heroLines, {
+                        delay: 0.18,
+                        stagger: 0.06,
+                        duration: 0.7,
+                    });
+
+                    heroParagraphs.forEach((el, index) => {
+                        revealParagraph(el, {
+                            delay: 0.28 + index * 0.08,
+                            duration: 0.75,
+                            stagger: 0.035,
+                        });
+                    });
+
+                    revealLines(chromeTargets, {
+                        delay: 0.25,
+                        stagger: 0.035,
+                        duration: 0.65,
+                    });
+
+                    const scrollBlocks = gsap.utils.toArray<HTMLElement>(
+                        "[data-scroll-block]",
+                        container
+                    );
+
+                    let initialVisibleIndex = 0;
+
+                    scrollBlocks.forEach((block) => {
+                        const paragraphs = [
+                            ...(block.matches("[data-paragraph-reveal]") ? [block] : []),
+                            ...Array.from(
+                                block.querySelectorAll<HTMLElement>(
+                                    "[data-paragraph-reveal]"
+                                )
+                            ),
+                        ];
+                        const lines = Array.from(
+                            block.querySelectorAll<HTMLElement>("[data-line-reveal]")
+                        );
+
+                        const isInitiallyInView =
+                            block.getBoundingClientRect().top < window.innerHeight * 0.9;
+                        const baseDelay = isInitiallyInView
+                            ? 0.4 + initialVisibleIndex++ * 0.1
+                            : 0;
+
+                        ScrollTrigger.create({
+                            trigger: block,
+                            start: "top 90%",
+                            once: true,
+                            onEnter: () => {
+                                revealLines(lines, {
+                                    delay: baseDelay,
                                     duration: 0.7,
-                                    stagger: 0.05,
-                                    delay: 0.06,
-                                    ease: "power3.out",
-                                    clearProps: "transform",
+                                    stagger: 0.04,
                                 });
-                            }
-                        },
+
+                                paragraphs.forEach((el, i) => {
+                                    revealParagraph(el, {
+                                        delay: baseDelay + 0.04 + i * 0.06,
+                                        duration: 0.75,
+                                        stagger: 0.035,
+                                    });
+                                });
+                            },
+                        });
                     });
                 });
-            });
 
-            SIDEBAR_SECTIONS.forEach(({ id }) => {
-                const sectionEl = document.getElementById(id);
-                if (!sectionEl) return;
+                SIDEBAR_SECTIONS.forEach(({ id }, index) => {
+                    const sectionEl = document.getElementById(id);
+                    if (!sectionEl) return;
+
+                    const isLast = index === SIDEBAR_SECTIONS.length - 1;
+
+                    ScrollTrigger.create({
+                        trigger: sectionEl,
+                        start: isLast ? "top 80%" : "top 45%",
+                        end: "bottom 45%",
+                        onEnter: () => setActiveSection(id),
+                        onEnterBack: () => setActiveSection(id),
+                    });
+                });
 
                 ScrollTrigger.create({
-                    trigger: sectionEl,
-                    start: "top 45%",
-                    end: "bottom 45%",
-                    onEnter: () => setActiveSection(id),
-                    onEnterBack: () => setActiveSection(id),
+                    trigger: container,
+                    start: "bottom bottom+=120",
+                    onEnter: () => {
+                        setHideScrollHint(true);
+                        setActiveSection("socials");
+                    },
+                    onLeaveBack: () => setHideScrollHint(false),
                 });
+
+                ScrollTrigger.refresh();
             });
 
-            ScrollTrigger.create({
-                trigger: container,
-                start: "bottom bottom+=120",
-                onEnter: () => setHideScrollHint(true),
-                onLeaveBack: () => setHideScrollHint(false),
-            });
-
-            ScrollTrigger.refresh();
+            if (document.fonts && document.fonts.ready) {
+                document.fonts.ready.then(initAnimations);
+            } else {
+                initAnimations();
+            }
 
             return () => {
+                isCancelled = true;
                 splits.forEach((s) => s.revert());
+                mm?.revert();
                 if (lenisTick) gsap.ticker.remove(lenisTick);
                 lenis?.destroy();
                 lenisRef.current = null;
@@ -289,8 +358,12 @@ export default function AboutClient() {
 
             <div className={styles.sections}>
                 <section id="about-me" className={styles.row}>
-                    <h2 className={styles.label} data-hero-reveal>
-                        About me
+                    <h2 className={styles.label}>
+                        <span className={styles.mask}>
+                            <span className={styles.maskInner} data-hero-line>
+                                About me
+                            </span>
+                        </span>
                     </h2>
                     <div className={styles.contentCol}>
                         <figure className={styles.figure}>
@@ -300,12 +373,16 @@ export default function AboutClient() {
                                     alt="Qoreebullah portrait"
                                     fill
                                     preload
-                                    sizes="(max-width: 768px) 85vw, 22rem"
+                                    sizes="(max-width: 768px) 90vw, 288px"
                                     className={styles.photo}
                                 />
                             </div>
-                            <figcaption className={styles.caption} data-hero-reveal>
-                                (Shot on NOKIA E72)
+                            <figcaption className={styles.caption}>
+                                <span className={styles.mask}>
+                                    <span className={styles.maskInner} data-hero-line>
+                                        (Shot on NOKIA E72)
+                                    </span>
+                                </span>
                             </figcaption>
                         </figure>
 
@@ -315,8 +392,11 @@ export default function AboutClient() {
                                     key={index}
                                     className={`${styles.bodyText} ${styles.indented}`}
                                     {...(index === 0
-                                        ? { "data-hero-reveal": true }
-                                        : { "data-reveal": true, "data-scroll-block": true })}
+                                        ? { "data-hero-paragraph": true }
+                                        : {
+                                            "data-paragraph-reveal": true,
+                                            "data-scroll-block": true,
+                                        })}
                                 >
                                     {paragraph}
                                 </p>
@@ -326,20 +406,22 @@ export default function AboutClient() {
                 </section>
 
                 <section id="services" className={styles.row} data-scroll-block>
-                    <h2 className={styles.label} data-reveal>
-                        Services
+                    <h2 className={styles.label}>
+                        <span className={styles.mask}>
+                            <span className={styles.maskInner} data-line-reveal>
+                                Services
+                            </span>
+                        </span>
                     </h2>
                     <div className={styles.contentCol}>
-                        <ul className={styles.servicesList}>
-                            {SERVICES.map(({ label, ...rest }) => (
-                                <li key={label} className={styles.bodyText} data-reveal>
-                                    {label}
-                                    {"sub" in rest && rest.sub ? (
-                                        <>
-                                            <br />
-                                            {rest.sub}
-                                        </>
-                                    ) : null}
+                        <ul className={styles.plainList}>
+                            {SERVICES.map((service) => (
+                                <li key={service} className={styles.bodyText}>
+                                    <span className={styles.mask}>
+                                        <span className={styles.maskInner} data-line-reveal>
+                                            {service}
+                                        </span>
+                                    </span>
                                 </li>
                             ))}
                         </ul>
@@ -347,32 +429,54 @@ export default function AboutClient() {
                 </section>
 
                 <section id="clients" className={styles.row} data-scroll-block>
-                    <h2 className={styles.label} data-reveal>
-                        Selected
-                        <br />
-                        Client
+                    <h2 className={styles.label}>
+                        <span className={styles.maskBlock}>
+                            <span className={styles.maskInner} data-line-reveal>
+                                Selected
+                            </span>
+                        </span>
+                        <span className={styles.maskBlock}>
+                            <span className={styles.maskInner} data-line-reveal>
+                                Client
+                            </span>
+                        </span>
                     </h2>
                     <div className={styles.contentCol}>
-                        <p className={`${styles.bodyText} ${styles.indented}`} data-reveal>
+                        <p
+                            className={`${styles.bodyText} ${styles.indented}`}
+                            data-paragraph-reveal
+                        >
                             I mostly work with select individuals who appreciate
                             my style and approach to design. I’ve also had the
                             opportunity to work with creative studios, including
-                            <br />
-                            Tetrotom,
-                            <br />
-                            Layertwo, and
-                            <br />
-                            Studio Duo.
                         </p>
+                        <ul className={styles.plainList}>
+                            {CLIENT_STUDIOS.map((studio) => (
+                                <li key={studio} className={styles.bodyText}>
+                                    <span className={styles.mask}>
+                                        <span className={styles.maskInner} data-line-reveal>
+                                            {studio}
+                                        </span>
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
                     </div>
                 </section>
 
                 <section id="collabs" className={styles.row} data-scroll-block>
-                    <h2 className={styles.label} data-reveal>
-                        Collab
+                    <h2 className={styles.label}>
+                        <span className={styles.mask}>
+                            <span className={styles.maskInner} data-line-reveal>
+                                Collab
+                            </span>
+                        </span>
                     </h2>
                     <div className={styles.contentCol}>
-                        <p className={`${styles.bodyText} ${styles.indented}`} data-reveal>
+                        <p
+                            className={`${styles.bodyText} ${styles.indented}`}
+                            data-paragraph-reveal
+                        >
                             I work with ambitious brands, creative developers,
                             studios, agencies, and individuals who value good
                             design and the thinking behind it. Those who want to
@@ -383,10 +487,17 @@ export default function AboutClient() {
                 </section>
 
                 <section id="get-in-touch" className={styles.row} data-scroll-block>
-                    <h2 className={styles.label} data-reveal>
-                        Get in
-                        <br />
-                        touch
+                    <h2 className={styles.label}>
+                        <span className={styles.maskBlock}>
+                            <span className={styles.maskInner} data-line-reveal>
+                                Get in
+                            </span>
+                        </span>
+                        <span className={styles.maskBlock}>
+                            <span className={styles.maskInner} data-line-reveal>
+                                touch
+                            </span>
+                        </span>
                     </h2>
                     <div className={styles.contentCol}>
                         <div className={styles.linkStack}>
@@ -394,7 +505,7 @@ export default function AboutClient() {
                                 <a
                                     href="mailto:qoreebullaha@gmail.com"
                                     className={styles.plainLink}
-                                    data-link-reveal
+                                    data-line-reveal
                                 >
                                     qoreebullaha@gmail.com
                                 </a>
@@ -403,7 +514,7 @@ export default function AboutClient() {
                                 <a
                                     href="mailto:qoreebullaha@gmail.com?subject=Book%20a%20call"
                                     className={styles.underlinedLink}
-                                    data-link-reveal
+                                    data-line-reveal
                                 >
                                     Book a call with me
                                 </a>
@@ -413,8 +524,12 @@ export default function AboutClient() {
                 </section>
 
                 <section id="socials" className={styles.row} data-scroll-block>
-                    <h2 className={styles.label} data-reveal>
-                        Socials
+                    <h2 className={styles.label}>
+                        <span className={styles.mask}>
+                            <span className={styles.maskInner} data-line-reveal>
+                                Socials
+                            </span>
+                        </span>
                     </h2>
                     <div className={styles.contentCol}>
                         <ul className={styles.linkStack}>
@@ -426,7 +541,7 @@ export default function AboutClient() {
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             className={styles.underlinedLink}
-                                            data-link-reveal
+                                            data-line-reveal
                                         >
                                             {label}
                                         </a>
