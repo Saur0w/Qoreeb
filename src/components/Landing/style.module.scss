@@ -1,7 +1,118 @@
 .landing {
-    position: relative;
-    height: 100vh;
-    height: 100dvh;
+  position: relative;
+  height: 100vh;
+  height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.content {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  padding: 80px 40px 2rem;
+
+  &[data-ready="false"] [data-landing-reveal] {
+    opacity: 0;
+  }
+}
+
+.gallery {
+  --thumb-w: clamp(105px, 10.5vw, 155px);
+  --card-w: clamp(220px, 22.5vw, 360px);
+  --card-ratio: 0.88;
+  --thumb-h: calc(var(--thumb-w) / var(--card-ratio));
+  --card-h: calc(var(--card-w) / var(--card-ratio));
+  --stack-bottom: 4.5rem;
+  --gutter: 40px;
+
+  position: absolute;
+
+  &[data-phase="stacked"] {
+    right: var(--gutter);
+    bottom: var(--stack-bottom);
+    width: var(--thumb-w);
+    height: var(--thumb-h);
+    z-index: 100;
+
+    .card {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: var(--stack-z);
+    }
+  }
+
+  &[data-phase="queue"] {
+    left: calc(100% - var(--gutter) - var(--thumb-w));
+    bottom: var(--stack-bottom);
+    height: var(--thumb-h);
+    display: flex;
+    flex-direction: row;
+    gap: calc(var(--gutter) + 2vw);
+    z-index: 100;
+
+    .card {
+      position: relative;
+      flex-shrink: 0;
+      width: var(--thumb-w);
+      height: var(--thumb-h);
+      z-index: var(--stack-z);
+    }
+  }
+
+  &[data-phase="expanded"] {
+    left: 0;
+    bottom: 2rem;
     width: 100%;
-    z-index: 1;
+    height: var(--card-h);
+    padding-left: var(--gutter);
+    display: flex;
+    flex-direction: row;
+    align-items: flex-end;
+    gap: clamp(0.75rem, 1.25vw, 1.5rem);
+    z-index: 2;
+
+    .card {
+      position: relative;
+      flex-shrink: 0;
+      width: var(--card-w);
+      height: var(--card-h);
+    }
+  }
+}
+
+.card {
+  will-change: transform;
+}
+
+.cardInner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  clip-path: inset(100% 0% 0% 0%);
+  background-color: rgba(20, 20, 19, 0.12);
+  will-change: clip-path;
+}
+
+.image {
+  object-fit: cover;
+  user-select: none;
+  pointer-events: none;
+}
+
+@media (max-width: 768px) {
+  .content {
+    padding: 72px 20px 1.5rem;
+  }
+
+  .gallery {
+    --gutter: 20px;
+    --thumb-w: 96px;
+    --card-w: 62vw;
+    --stack-bottom: 4rem;
+  }
 }
