@@ -15,13 +15,76 @@
 
   &[data-ready="false"] [data-landing-reveal] {
     opacity: 0;
+    visibility: hidden;
   }
+}
+
+.intro {
+  margin-top: clamp(0.5rem, 1.4vh, 1.25rem);
+  margin-left: calc(50% - clamp(6.2rem, 7.6vw, 7rem));
+  width: clamp(18rem, 23.5vw, 22rem);
+  font-family: var(--font-neue-montreal), sans-serif;
+  color: #2B2E30;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.introCopy {
+  font-size: clamp(0.875rem, 1vw, 1rem);
+  font-weight: 500;
+  line-height: 1.38;
+  letter-spacing: -0.015em;
+  padding-bottom: 2px;
+}
+
+.cta {
+  position: relative;
+  margin-top: clamp(1rem, 1.8vh, 1.5rem);
+  padding-bottom: 10px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: clamp(0.875rem, 1vw, 1rem);
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+  color: #2B2E30;
+  text-decoration: none;
+
+  &:hover .ctaArrow {
+    transform: translateX(4px);
+  }
+}
+
+.ctaArrowWrap {
+  display: inline-flex;
+  flex-shrink: 0;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.ctaArrow {
+  display: block;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ctaLine {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background-color: rgba(43, 46, 48, 0.65);
+  transform: scaleX(0);
+  transform-origin: left center;
 }
 
 .gallery {
   --thumb-w: clamp(105px, 10.5vw, 155px);
   --card-w: clamp(220px, 22.5vw, 360px);
-  --card-ratio: 0.88;
+  --card-ratio: 0.92;
   --thumb-h: calc(var(--thumb-w) / var(--card-ratio));
   --card-h: calc(var(--card-w) / var(--card-ratio));
   --stack-bottom: 4.5rem;
@@ -73,7 +136,7 @@
     display: flex;
     flex-direction: row;
     align-items: flex-end;
-    gap: clamp(0.75rem, 1.25vw, 1.5rem);
+    gap: 10px;
     z-index: 2;
 
     .card {
@@ -105,6 +168,23 @@
   will-change: transform;
 }
 
+.cardTitle {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  padding-bottom: 2px;
+  font-family: var(--font-neue-montreal), sans-serif;
+  font-size: clamp(0.8125rem, 0.9vw, 0.9375rem);
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: #2B2E30;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+}
+
 .cardInner {
   position: relative;
   width: 100%;
@@ -126,10 +206,20 @@
     padding: 72px 20px 1.5rem;
   }
 
+  .intro {
+    margin-left: 0;
+    width: 100%;
+    max-width: 24rem;
+  }
+
   .gallery {
     --gutter: 20px;
     --thumb-w: 96px;
     --card-w: 62vw;
     --stack-bottom: 4rem;
+  }
+
+  .cardTitle {
+    bottom: calc(100% + 6px);
   }
 }

@@ -15,7 +15,7 @@ interface InfiniteGalleryOptions {
 export function createInfiniteGallery({
   gallery,
   target = gallery,
-  speed = -0.45,
+  speed = 0,
   wheelSpeed = 0.25,
   dragSpeed = 1,
   friction = 0.94,
@@ -43,6 +43,7 @@ export function createInfiniteGallery({
   const measureLoopWidth = () =>
     firstAfterSet[0].offsetLeft - originalCards[0].offsetLeft;
 
+  let gutter = originalCards[0].offsetLeft;
   let loopWidth = measureLoopWidth();
   if (loopWidth <= 0) {
     clonedNodes.forEach((node) => node.remove());
@@ -54,17 +55,16 @@ export function createInfiniteGallery({
     cloneSet().forEach((node) => gallery.appendChild(node));
   }
 
-  const beforeSet = cloneSet();
-  const frag = document.createDocumentFragment();
-  beforeSet.forEach((node) => frag.appendChild(node));
-  gallery.insertBefore(frag, originalCards[0]);
-
-  gsap.from(beforeSet, { opacity: 0, duration: 0.35, ease: "power2.out" });
-
-  let x = -loopWidth;
+  let x = 0;
   let velocity = 0;
-  let wrapX = gsap.utils.wrap(-2 * loopWidth, -loopWidth);
   const setX = gsap.quickSetter(gallery, "x", "px");
+
+  const normalizeX = (value: number) => {
+    if (value >= 0) return 0;
+    const minX = -loopWidth - gutter;
+    if (value > minX) return value;
+    return -gutter - ((-gutter - value) % loopWidth);
+  };
 
   setX(x);
 
@@ -78,28 +78,51 @@ export function createInfiniteGallery({
     },
     onDrag: (self) => {
       const dx = self.deltaX * dragSpeed;
-      x = wrapX(x + dx);
-      velocity = dx; 
+      const next = normalizeX(x + dx);
+      if (next === 0 && dx > 0) {
+        x = 0;
+        velocity = 0;
+      } else {
+        x = next;
+      }
       setX(x);
+    },
+    onDragEnd: (self) => {
+      if (x === 0 && self.velocityX > 0) {
+        velocity = 0;
+        return;
+      }
+      const releaseVelocity = (self.velocityX / 60) * dragSpeed;
+      velocity = Number.isFinite(releaseVelocity)
+        ? Math.max(-60, Math.min(60, releaseVelocity))
+        : 0;
     },
     onWheel: (self) => {
       const delta =
         Math.abs(self.deltaX) > Math.abs(self.deltaY)
           ? self.deltaX
           : self.deltaY;
+      if (x === 0 && delta < 0) return;
       velocity -= delta * wheelSpeed;
     },
   });
 
   const tick = (_time: number, deltaTime: number) => {
-    const dt = Math.min(deltaTime, 50) / 16.6667; 
+    if (observer.isDragging || (idleSpeed === 0 && velocity === 0)) return;
 
-    if (!observer.isDragging) {
-      x = wrapX(x + (idleSpeed + velocity) * dt);
+    const dt = Math.min(deltaTime, 50) / 16.6667;
+    const step = (idleSpeed + velocity) * dt;
+    const next = normalizeX(x + step);
+
+    if (next === 0 && step >= 0) {
+      x = 0;
+      velocity = 0;
+    } else {
+      x = next;
       velocity *= Math.pow(friction, dt);
       if (Math.abs(velocity) < 0.01) velocity = 0;
-      setX(x);
     }
+    setX(x);
   };
 
   gsap.ticker.add(tick);
@@ -107,11 +130,11 @@ export function createInfiniteGallery({
   const ro = new ResizeObserver(() => {
     const prevLoop = loopWidth;
     const nextLoop = measureLoopWidth();
+    gutter = originalCards[0].offsetLeft;
     if (nextLoop > 0 && prevLoop > 0) {
-      const progress = (x + prevLoop) / prevLoop;
+      const ratio = x / prevLoop;
       loopWidth = nextLoop;
-      wrapX = gsap.utils.wrap(-2 * loopWidth, -loopWidth);
-      x = wrapX(-loopWidth + progress * loopWidth);
+      x = normalizeX(ratio * loopWidth);
       setX(x);
     }
   });
