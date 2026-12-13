@@ -1,0 +1,71 @@
+.loader {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  padding: 0 40px clamp(1.25rem, 2.5vw, 2rem);;
+  font-family: var(--font-neue-montreal);
+  color: #2B2E30;
+  clip-path: inset(0% 0% 0% 0%);
+}
+
+.bottomBar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 2.5vw, 2.25rem);
+}
+
+.left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 2.5vw, 2.25rem);
+}
+
+.textMask {
+  display: inline-flex;
+  overflow: hidden;
+}
+
+.label {
+  display: inline-block;
+  font-size: 0.94rem;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.track {
+  position: relative;
+  display: block;
+  flex: 1;
+  height: 1px;
+  overflow: hidden;
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+  display: block;
+  background-color: #2B2E30;
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+.percentMask {
+  min-width: 4ch;
+  justify-content: flex-end;
+}
+
+.percent {
+  display: inline-block;
+  font-size: 0.94rem;
+  font-weight: 500;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
