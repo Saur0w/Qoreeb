@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import styles from "./style.module.scss";
 
 const NAV_LINKS = [
-  { label: "Works", href: "/work" },
+  { label: "Works", href: "/" },
   { label: "About", href: "/about" },
   { label: "Playground", href: "/playground" },
 ] as const;
@@ -48,7 +48,9 @@ export default function Header() {
 
                 <nav className={styles.nav} aria-label="Primary">
                     {NAV_LINKS.map(({ label, href }) => {
-                        const isActive = pathname === href;
+                        const isActive =
+                            pathname === href ||
+                            (href === "/" && pathname.startsWith("/case-study"));
                         return (
                             <Link 
                                 key={label} 

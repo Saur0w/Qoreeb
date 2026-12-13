@@ -57,6 +57,8 @@ export function createInfiniteGallery({
 
   let x = 0;
   let velocity = 0;
+  let dragDist = 0;
+  let dragMoved = false;
   const setX = gsap.quickSetter(gallery, "x", "px");
 
   const normalizeX = (value: number) => {
@@ -75,8 +77,13 @@ export function createInfiniteGallery({
     allowClicks: true,
     onPress: () => {
       velocity = 0;
+      dragDist = 0;
+      dragMoved = false;
     },
     onDrag: (self) => {
+      dragDist += Math.abs(self.deltaX);
+      if (dragDist > 6) dragMoved = true;
+
       const dx = self.deltaX * dragSpeed;
       const next = normalizeX(x + dx);
       if (next === 0 && dx > 0) {
@@ -140,7 +147,16 @@ export function createInfiniteGallery({
   });
   ro.observe(gallery);
 
+  const handleClick = (e: MouseEvent) => {
+    if (!dragMoved) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragMoved = false;
+  };
+  gallery.addEventListener("click", handleClick, true);
+
   return () => {
+    gallery.removeEventListener("click", handleClick, true);
     ro.disconnect();
     observer.kill();
     gsap.ticker.remove(tick);

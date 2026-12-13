@@ -10,24 +10,33 @@ import Loader from "@/components/Loader";
 import Image from "next/image";
 import Link from "next/link";
 import { createInfiniteGallery } from "@/utils/infiniteGallery";
+import { usePageTransition } from "@/components/PageTransition";
 
 gsap.registerPlugin(useGSAP, Flip, SplitText);
 
 interface GalleryItem {
     url: string;
     title: string;
+    href?: string;
+    targetId?: string;
 }
 
 const IMG: GalleryItem[] = [
-    { url: "/images/flip/1.png", title: "OR Architecture (01)" },
-    { url: "/images/flip/2.png", title: "Orbita Lamp (02)" },
-    { url: "/images/flip/3.png", title: "Nicolas Pomares (03)" },
-    { url: "/images/flip/5.png", title: "Naseeb by Qadr (05)" },
-    { url: "/images/flip/6.jpg", title: "Arte Della Luce (06)" },
-    { url: "/images/flip/7.jpg", title: "Stride(07)" },
+    {
+        url: "/images/projects/1.png",
+        title: "OR Architecture (01)",
+        href: "/case-study/qr",
+        targetId: "qr",
+    },
+    { url: "/images/projects/2.png", title: "Orbita Lamp (02)" },
+    { url: "/images/projects/3.png", title: "Nicolas Pomares (03)" },
+    { url: "/images/projects/5.png", title: "Naseeb by Qadr (05)" },
+    { url: "/images/projects/6.jpg", title: "Arte Della Luce (06)" },
+    { url: "/images/projects/7.jpg", title: "Stride(07)" },
 ];
 
 export default function Landing() {
+    const { preloadTexture, startTransition } = usePageTransition();
     const landingRef = useRef<HTMLElement>(null);
     const galleryRef = useRef<HTMLDivElement>(null);
     const introRef = useRef<HTMLDivElement>(null);
@@ -40,10 +49,43 @@ export default function Landing() {
     const splitRef = useRef<SplitText | null>(null);
     const introSplitRef = useRef<SplitText | null>(null);
     const [isLoaded, setIsLoaded] = useState(false);
+    const [leavingUrl, setLeavingUrl] = useState<string | null>(null);
 
     const handleLoadComplete = useCallback(() => {
         setIsLoaded(true);
     }, []);
+
+    const handleGalleryClick = useCallback(
+        (e: React.MouseEvent<HTMLDivElement>) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                return;
+            }
+            const anchor = (e.target as HTMLElement).closest<HTMLAnchorElement>(
+                "a[href]"
+            );
+            const href = anchor?.getAttribute("href");
+            if (!href || !href.startsWith("/")) return;
+
+            const item = IMG.find((entry) => entry.href === href);
+            if (!item) return;
+
+            const cardInner =
+                anchor?.querySelector<HTMLElement>(`.${styles.cardInner}`) ?? anchor;
+            if (!cardInner) return;
+
+            e.preventDefault();
+            const fromRect = cardInner.getBoundingClientRect();
+            setLeavingUrl(item.url);
+
+            startTransition({
+                imageSrc: item.url,
+                fromRect,
+                href,
+                targetId: item.targetId ?? "qr",
+            });
+        },
+        [startTransition]
+    );
 
     //Mask Reveal, Stacked
     useGSAP(
@@ -129,6 +171,9 @@ export default function Landing() {
                 if (ctaLineRef.current) gsap.set(ctaLineRef.current, { scaleX: 1 });
                 cleanupLoopRef.current?.();
                 cleanupLoopRef.current = createInfiniteGallery({ gallery });
+                IMG.forEach((item) => {
+                    if (item.href) preloadTexture(item.url);
+                });
                 gsap.set(
                     gallery.querySelectorAll(`.${styles.cardTitle}`),
                     { autoAlpha: 1 }
@@ -202,6 +247,9 @@ export default function Landing() {
                     splitRef.current?.revert();
                     cleanupLoopRef.current?.();
                     cleanupLoopRef.current = createInfiniteGallery({ gallery });
+                    IMG.forEach((item) => {
+                        if (item.href) preloadTexture(item.url);
+                    });
 
                     const originalTitles = Array.from(
                         gallery.querySelectorAll<HTMLElement>(
@@ -238,7 +286,10 @@ export default function Landing() {
     );
 
     return (
-        <section className={styles.landing} ref={landingRef}>
+        <section
+            className={`${styles.landing} ${leavingUrl ? styles.isLeaving : ""}`}
+            ref={landingRef}
+        >
             {!isLoaded && <Loader onComplete={handleLoadComplete} />}
 
             <div className={styles.content} data-ready={isLoaded}>
@@ -280,26 +331,47 @@ export default function Landing() {
                     ref={galleryRef}
                     className={styles.gallery}
                     data-phase="stacked"
+                    onClick={handleGalleryClick}
                 >
-                    {IMG.map((item, index) => (
-                        <div
-                            key={item.url}
-                            className={styles.card}
-                            style={{ "--stack-z": IMG.length - index } as React.CSSProperties}
-                        >
-                            <span className={styles.cardTitle}>{item.title}</span>
-                            <div className={styles.cardInner}>
-                                <Image
-                                    src={item.url}
-                                    alt={item.title}
-                                    fill
-                                    priority
-                                    sizes="(max-width: 768px) 62vw, 23vw"
-                                    className={styles.image}
-                                />
+                    {IMG.map((item, index) => {
+                        const cardBody = (
+                            <>
+                                <span className={styles.cardTitle}>{item.title}</span>
+                                <div className={styles.cardInner}>
+                                    <Image
+                                        src={item.url}
+                                        alt={item.title}
+                                        fill
+                                        priority
+                                        sizes="(max-width: 768px) 62vw, 23vw"
+                                        className={styles.image}
+                                    />
+                                </div>
+                            </>
+                        );
+
+                        return (
+                            <div
+                                key={item.url}
+                                className={styles.card}
+                                data-clickable={item.href ? "true" : undefined}
+                                style={{ "--stack-z": IMG.length - index } as React.CSSProperties}
+                            >
+                                {item.href ? (
+                                    <Link
+                                        href={item.href}
+                                        className={styles.cardLink}
+                                        draggable={false}
+                                        aria-label={`Open ${item.title} case study`}
+                                    >
+                                        {cardBody}
+                                    </Link>
+                                ) : (
+                                    cardBody
+                                )}
                             </div>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
             </div>
         </section>

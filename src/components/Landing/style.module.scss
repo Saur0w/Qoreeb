@@ -7,6 +7,16 @@
   z-index: 1;
 }
 
+.isLeaving {
+  pointer-events: none;
+
+  .intro,
+  .card {
+    opacity: 0;
+    transition: opacity 0.25s ease;
+  }
+}
+
 .content {
   position: relative;
   height: 100%;
@@ -161,11 +171,30 @@
     .cardInner {
       clip-path: inset(0% 0% 0% 0%);
     }
+
+    .card[data-clickable="true"] {
+      cursor: pointer;
+
+      .cardLink {
+        pointer-events: auto;
+      }
+    }
   }
 }
 
 .card {
   will-change: transform;
+}
+
+.cardLink {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: inherit;
+  text-decoration: none;
+  pointer-events: none;
+  -webkit-user-drag: none;
 }
 
 .cardTitle {
