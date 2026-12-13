@@ -7,6 +7,7 @@ import { useGSAP } from "@gsap/react";
 import { useCallback, useRef, useState } from "react";
 import Loader from "@/components/Loader";
 import Image from "next/image";
+import { createInfiniteGallery } from "@/utils/infiniteGallery";
 
 gsap.registerPlugin(useGSAP, Flip);
 
@@ -22,6 +23,7 @@ export default function Landing() {
     const landingRef = useRef<HTMLElement>(null);
     const galleryRef = useRef<HTMLDivElement>(null);
     const hasFlippedRef = useRef(false);
+    const cleanupLoopRef = useRef<(() => void) | null>(null);
     const [isLoaded, setIsLoaded] = useState(false);
 
     const handleLoadComplete = useCallback(() => {
@@ -98,7 +100,12 @@ export default function Landing() {
             if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
                 gallery.dataset.phase = "expanded";
                 gsap.set(cardInners, { clipPath: "inset(0% 0% 0% 0%)" });
-                return;
+                cleanupLoopRef.current?.();
+                cleanupLoopRef.current = createInfiniteGallery({ gallery });
+                return () => {
+                    cleanupLoopRef.current?.();
+                    cleanupLoopRef.current = null;
+                };
             }
 
             gsap.set(cardInners, { clipPath: "inset(0% 0% 0% 0%)" });
@@ -116,7 +123,17 @@ export default function Landing() {
                 absolute: true,
                 scale: true,
                 clearProps: "zIndex",
+                onComplete: () => {
+                    if (!gallery.isConnected) return;
+                    cleanupLoopRef.current?.();
+                    cleanupLoopRef.current = createInfiniteGallery({ gallery });
+                },
             });
+
+            return () => {
+                cleanupLoopRef.current?.();
+                cleanupLoopRef.current = null;
+            };
         },
         { scope: landingRef, dependencies: [isLoaded] }
     );

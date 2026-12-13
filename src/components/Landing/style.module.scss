@@ -63,7 +63,8 @@
     }
   }
 
-  &[data-phase="expanded"] {
+  &[data-phase="expanded"],
+  &[data-phase="marquee"] {
     left: 0;
     bottom: 2rem;
     width: 100%;
@@ -80,6 +81,22 @@
       flex-shrink: 0;
       width: var(--card-w);
       height: var(--card-h);
+    }
+  }
+
+  &[data-phase="marquee"] {
+    width: max-content;
+    cursor: grab;
+    user-select: none;
+    touch-action: pan-y;
+    will-change: transform;
+
+    &:active {
+      cursor: grabbing;
+    }
+
+    .cardInner {
+      clip-path: inset(0% 0% 0% 0%);
     }
   }
 }
