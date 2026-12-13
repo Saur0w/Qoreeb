@@ -36,7 +36,7 @@ const SERVICES = [
 
 const SOCIAL_LINKS = [
     { label: "LinkedIn", href: "https://www.linkedin.com/in/qoreebullah/" },
-    { label: "Instagram", href: "" },
+    { label: "Instagram", href: "https://www.instagram.com/qoreeb.creative?dmpr=cjQxZDliYmNhZGQw" },
     { label: "Twitter/X", href: "https://x.com/QoreebA" },
     { label: "Contra", href: "https://contra.com/abubakar_qoreebullah_4z69sq04" },
 ] as const;
@@ -185,7 +185,6 @@ export default function AboutClient() {
                     });
                 }
 
-                // Scroll-triggered SplitText reveals for paragraphs & lower rows
                 const scrollRows = gsap.utils.toArray<HTMLElement>(
                     "[data-scroll-block]",
                     container
@@ -229,7 +228,6 @@ export default function AboutClient() {
                 });
             });
 
-            // Track active section in left sidebar
             SIDEBAR_SECTIONS.forEach(({ id }) => {
                 const sectionEl = document.getElementById(id);
                 if (!sectionEl) return;
@@ -243,7 +241,6 @@ export default function AboutClient() {
                 });
             });
 
-            // Fade out bottom-left "Scroll down" once user reaches bottom area
             ScrollTrigger.create({
                 trigger: container,
                 start: "bottom bottom+=120",
@@ -291,7 +288,6 @@ export default function AboutClient() {
             </aside>
 
             <div className={styles.sections}>
-                {/* About me */}
                 <section id="about-me" className={styles.row}>
                     <h2 className={styles.label} data-hero-reveal>
                         About me
@@ -317,7 +313,7 @@ export default function AboutClient() {
                             {BIO_PARAGRAPHS.map((paragraph, index) => (
                                 <p
                                     key={index}
-                                    className={styles.bodyText}
+                                    className={`${styles.bodyText} ${styles.indented}`}
                                     {...(index === 0
                                         ? { "data-hero-reveal": true }
                                         : { "data-reveal": true, "data-scroll-block": true })}
@@ -329,7 +325,6 @@ export default function AboutClient() {
                     </div>
                 </section>
 
-                {/* Services */}
                 <section id="services" className={styles.row} data-scroll-block>
                     <h2 className={styles.label} data-reveal>
                         Services
@@ -351,7 +346,6 @@ export default function AboutClient() {
                     </div>
                 </section>
 
-                {/* Selected Client */}
                 <section id="clients" className={styles.row} data-scroll-block>
                     <h2 className={styles.label} data-reveal>
                         Selected
@@ -359,7 +353,7 @@ export default function AboutClient() {
                         Client
                     </h2>
                     <div className={styles.contentCol}>
-                        <p className={styles.bodyText} data-reveal>
+                        <p className={`${styles.bodyText} ${styles.indented}`} data-reveal>
                             I mostly work with select individuals who appreciate
                             my style and approach to design. I’ve also had the
                             opportunity to work with creative studios, including
@@ -373,13 +367,12 @@ export default function AboutClient() {
                     </div>
                 </section>
 
-                {/* Collab */}
                 <section id="collabs" className={styles.row} data-scroll-block>
                     <h2 className={styles.label} data-reveal>
                         Collab
                     </h2>
                     <div className={styles.contentCol}>
-                        <p className={styles.bodyText} data-reveal>
+                        <p className={`${styles.bodyText} ${styles.indented}`} data-reveal>
                             I work with ambitious brands, creative developers,
                             studios, agencies, and individuals who value good
                             design and the thinking behind it. Those who want to
@@ -389,7 +382,6 @@ export default function AboutClient() {
                     </div>
                 </section>
 
-                {/* Get in touch */}
                 <section id="get-in-touch" className={styles.row} data-scroll-block>
                     <h2 className={styles.label} data-reveal>
                         Get in
@@ -420,7 +412,6 @@ export default function AboutClient() {
                     </div>
                 </section>
 
-                {/* Socials */}
                 <section id="socials" className={styles.row} data-scroll-block>
                     <h2 className={styles.label} data-reveal>
                         Socials

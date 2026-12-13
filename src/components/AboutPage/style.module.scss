@@ -145,6 +145,13 @@ $muted: rgba(43, 46, 48, 0.56);
   padding-bottom: 2px;
 }
 
+.indented {
+  text-indent: 20px;
+  > div:not(:first-child) {
+    text-indent: 0;
+  }
+}
+
 .servicesList {
   list-style: none;
   display: flex;
