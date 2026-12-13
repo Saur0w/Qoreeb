@@ -35,10 +35,10 @@ const SERVICES = [
 ] as const;
 
 const SOCIAL_LINKS = [
-    { label: "LinkedIn", href: "https://www.linkedin.com" },
-    { label: "Instagram", href: "https://www.instagram.com" },
-    { label: "Twitter/X", href: "https://x.com" },
-    { label: "Contra", href: "https://contra.com" },
+    { label: "LinkedIn", href: "https://www.linkedin.com/in/qoreebullah/" },
+    { label: "Instagram", href: "" },
+    { label: "Twitter/X", href: "https://x.com/QoreebA" },
+    { label: "Contra", href: "https://contra.com/abubakar_qoreebullah_4z69sq04" },
 ] as const;
 
 type SectionId = (typeof SIDEBAR_SECTIONS)[number]["id"];

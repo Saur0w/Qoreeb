@@ -66,7 +66,7 @@ export default function Header() {
                     <span className={styles.time}>
                         {timeLabel || "\u00A0"}
                     </span>
-                    <a href="mailto:" className={styles.email}>
+                    <a href="mailto:qoreebullaha@gmail.com" className={styles.email}>
                         Email me
                     </a>
                 </div>
