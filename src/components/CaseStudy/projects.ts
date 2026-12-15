@@ -1,0 +1,214 @@
+export interface StoryEntry {
+    subheading?: string;
+    body: string;
+}
+
+export interface CaseStudySection {
+    id: string;
+    label: string;
+    entries: readonly StoryEntry[];
+    indented?: boolean;
+}
+
+export interface CaseStudyMetaRow {
+    label: string;
+    lines: readonly string[];
+}
+
+export interface CaseStudyProject {
+    id: string;
+    title: string;
+    heroImage: {
+        src: string;
+        alt: string;
+    };
+    meta: readonly CaseStudyMetaRow[];
+    dev: {
+        name: string;
+        href: string;
+    };
+    liveSiteHref: string;
+    sections: readonly CaseStudySection[];
+}
+
+export const QR_PROJECT: CaseStudyProject = {
+    id: "qr",
+    title: "OR Architecture (01)",
+    heroImage: {
+        src: "/images/projects/1.png",
+        alt: "OR Architecture interior dining room",
+    },
+    meta: [
+        { label: "Industry", lines: ["Architecture", "Interior Design"] },
+        {
+            label: "My Role",
+            lines: ["Art Director", "Web Design", "Motion Designer"],
+        },
+    ],
+    dev: {
+        name: "Joseph Subaru",
+        href: "#dev",
+    },
+    liveSiteHref: "#live-site",
+    sections: [
+        {
+            id: "summary",
+            label: "Summary",
+            entries: [
+                {
+                    subheading: "Mission",
+                    body: "OR Architecture had grown into an international studio, ready for larger, more ambitious projects. They needed a digital presence that reflected their work, communicated their architectural philosophy, and positioned them before discerning clients, developers, and investors.",
+                },
+                {
+                    subheading: "Outcome",
+                    body: "We designed and developed a refined five-page website for OR Architecture, bringing together elegant typography, a strong grid system, and curated architectural imagery to showcase their work.",
+                },
+                {
+                    subheading: "Impact",
+                    body: "The new digital experience gives OR Architecture a stronger platform to express its identity, showcase its portfolio, and connect with an international audience while supporting its ambitions for larger projects and new opportunities.",
+                },
+            ],
+        },
+        {
+            id: "the-before",
+            label: "The Before",
+            indented: true,
+            entries: [
+                {
+                    body: "Their previous presence felt fragmented and overly dense, burying full-bleed architectural photography behind heavy UI chrome and generic grid templates that failed to communicate spatial scale.",
+                },
+            ],
+        },
+        {
+            id: "the-call",
+            label: "The Call",
+            indented: true,
+            entries: [
+                {
+                    body: "From the first conversation, the studio wanted clarity over spectacle: an effortless editorial rhythm where visitors immediately sense restraint, warmth, and attention to proportion before ever reading a case study.",
+                },
+            ],
+        },
+        {
+            id: "the-process",
+            label: "The Process",
+            indented: true,
+            entries: [
+                {
+                    body: "We stripped the layout back to paper-toned surfaces, strict column alignment, and unhurried mask reveals. Every interaction—from scroll pacing to image transitions—was tuned alongside development to preserve tactile smoothness across devices.",
+                },
+            ],
+        },
+        {
+            id: "the-outcome",
+            label: "The Outcome",
+            indented: true,
+            entries: [
+                {
+                    body: "The finished experience pairs focused project metadata with generous negative space and kinetic typography, giving each residence and interior room to breathe without visual noise.",
+                },
+            ],
+        },
+        {
+            id: "the-impact",
+            label: "The Impact",
+            indented: true,
+            entries: [
+                {
+                    body: "Following launch, the studio saw stronger inbound residential and hospitality inquiries from clients aligned with their quiet, craft-led aesthetic—turning the portfolio into a direct extension of their built work.",
+                },
+            ],
+        },
+    ],
+};
+
+export const ORBITA_PROJECT: CaseStudyProject = {
+    id: "orbita",
+    title: "Orbita Lamp (02)",
+    heroImage: {
+        src: "/images/projects/2.png",
+        alt: "Orbita Lamp resting on a wooden side table",
+    },
+    meta: [
+        { label: "Industry", lines: ["Modern lighting", "Product Design"] },
+        {
+            label: "My Role",
+            lines: ["Art Director", "Web Design", "Motion Designer"],
+        },
+    ],
+    dev: {
+        name: "Saurow",
+        href: "#dev",
+    },
+    liveSiteHref: "#live-site",
+    sections: [
+        {
+            id: "summary",
+            label: "Summary",
+            entries: [
+                {
+                    subheading: "Mission",
+                    body: "Orbita needed a flagship digital showcase worthy of its sculptural form and warm ambient glow. The objective was to translate the tactile presence of anodized metal and diffused light into an intimate, unhurried web experience.",
+                },
+                {
+                    subheading: "Outcome",
+                    body: "Together with developer Saurow, we crafted an editorial product story built around moody still-life photography, restrained Swiss-inspired typography, and fluid motion transitions that echo the lamp's quiet poise.",
+                },
+                {
+                    subheading: "Impact",
+                    body: "The launch elevated Orbita from a standalone lighting object into a collectible design piece, drawing strong interest from interior architects, design publications, and direct buyers.",
+                },
+            ],
+        },
+        {
+            id: "the-before",
+            label: "The Before",
+            indented: true,
+            entries: [
+                {
+                    body: "Early product materials treated the lamp like a standard e-commerce SKU—cramped spec sheets and bright white cutouts that flattened its warmth, shadow play, and material finishes.",
+                },
+            ],
+        },
+        {
+            id: "the-call",
+            label: "The Call",
+            indented: true,
+            entries: [
+                {
+                    body: "We aligned early on pacing over volume: letting a single luminous hero frame and disciplined whitespace set the atmosphere before inviting visitors deeper into craftsmanship details.",
+                },
+            ],
+        },
+        {
+            id: "the-process",
+            label: "The Process",
+            indented: true,
+            entries: [
+                {
+                    body: "From art direction and lighting studies to motion choreography, every transition was calibrated so text masks, metadata, and photography unfold with the calm precision of an industrial design monograph.",
+                },
+            ],
+        },
+        {
+            id: "the-outcome",
+            label: "The Outcome",
+            indented: true,
+            entries: [
+                {
+                    body: "The resulting experience pairs soft paper textures with deep tonal imagery and responsive micro-interactions, keeping focus squarely on silhouette, proportion, and light falloff.",
+                },
+            ],
+        },
+        {
+            id: "the-impact",
+            label: "The Impact",
+            indented: true,
+            entries: [
+                {
+                    body: "Post-launch engagement surged across design-focused traffic, driving pre-orders and studio placement inquiries from residential and hospitality designers.",
+                },
+            ],
+        },
+    ],
+};

@@ -12,7 +12,7 @@ export default function QRCaseStudyPage() {
     return (
         <main>
             <Header />
-            <CaseStudy />
+            <CaseStudy slug="qr" />
         </main>
     );
 }

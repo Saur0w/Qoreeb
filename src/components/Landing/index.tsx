@@ -28,7 +28,12 @@ const IMG: GalleryItem[] = [
         href: "/case-study/qr",
         targetId: "qr",
     },
-    { url: "/images/projects/2.png", title: "Orbita Lamp (02)" },
+    {
+        url: "/images/projects/2.png",
+        title: "Orbita Lamp (02)",
+        href: "/case-study/orbita",
+        targetId: "orbita",
+    },
     { url: "/images/projects/3.png", title: "Nicolas Pomares (03)" },
     { url: "/images/projects/5.png", title: "Naseeb by Qadr (05)" },
     { url: "/images/projects/6.jpg", title: "Arte Della Luce (06)" },

@@ -29,8 +29,8 @@ $muted: rgba(43, 46, 48, 0.56);
 }
 
 .sidebar {
-  position: fixed;
-  left: var(--gutter);
+  position: absolute;
+  left: 0;
   top: clamp(7rem, 21vh, 13.5rem);
   z-index: 5;
   width: max-content;
@@ -182,14 +182,8 @@ $muted: rgba(43, 46, 48, 0.56);
   color: $color;
 }
 
-.content {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
 .heroStage {
+  position: relative;
   width: 100%;
   min-height: 100vh;
   min-height: 100dvh;
@@ -216,20 +210,22 @@ $muted: rgba(43, 46, 48, 0.56);
 }
 
 .narrative {
-  width: min(clamp(18.5rem, 26vw, 24rem), 100%);
+  width: 100%;
+  padding-top: clamp(3rem, 7vh, 5.5rem);
   display: flex;
   flex-direction: column;
-  gap: clamp(4rem, 8vh, 6.5rem);
+  gap: clamp(5rem, 10vh, 8.5rem);
 }
 
 .storySection {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
+  display: grid;
+  grid-template-columns: calc(41% - 2rem) minmax(0, clamp(22rem, 35vw, 33rem));
+  column-gap: 2rem;
+  align-items: start;
 }
 
 .sectionHeading {
-  font-size: 0.875rem;
+  font-size: clamp(0.875rem, 0.95vw, 0.9375rem);
   font-weight: 500;
   line-height: 1.35;
   letter-spacing: -0.01em;
@@ -240,7 +236,22 @@ $muted: rgba(43, 46, 48, 0.56);
 .sectionBody {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: clamp(2rem, 4vh, 2.75rem);
+}
+
+.entryBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.entryHeading {
+  font-size: clamp(0.875rem, 0.95vw, 0.9375rem);
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: $muted;
+  padding-bottom: 2px;
 }
 
 .bodyText {
@@ -265,6 +276,10 @@ $muted: rgba(43, 46, 48, 0.56);
     --label-w: 4rem;
     --meta-gap: 1.25rem;
   }
+
+  .storySection {
+    grid-template-columns: minmax(7.5rem, 30%) minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 768px) {
@@ -285,11 +300,9 @@ $muted: rgba(43, 46, 48, 0.56);
     display: none;
   }
 
-  .content {
-    align-items: flex-start;
-  }
-
   .heroStage {
+    flex-direction: column;
+    align-items: flex-start;
     justify-content: flex-start;
     min-height: auto;
     margin-bottom: 3.5rem;
@@ -301,8 +314,17 @@ $muted: rgba(43, 46, 48, 0.56);
   }
 
   .narrative {
-    width: 100%;
-    max-width: 26rem;
+    padding-top: 1rem;
     gap: 3rem;
+  }
+
+  .storySection {
+    grid-template-columns: 1fr;
+    row-gap: 1rem;
+  }
+
+  .sectionBody {
+    max-width: 26rem;
+    gap: 1.75rem;
   }
 }
