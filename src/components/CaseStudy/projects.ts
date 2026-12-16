@@ -36,10 +36,12 @@ export interface CaseStudyProject {
 export const QR_PROJECT: CaseStudyProject = {
     id: "qr",
     title: "OR Architecture (01)",
+    heroLayout: "wide",
     heroImage: {
         src: "/images/projects/1.png",
         alt: "OR Architecture interior dining room",
     },
+    heroVideo: "/videos/QR/Landing.mp4",
     meta: [
         { label: "Industry", lines: ["Architecture", "Interior Design"] },
         {

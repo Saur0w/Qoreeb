@@ -28,6 +28,7 @@ const IMG: GalleryItem[] = [
         title: "OR Architecture (01)",
         href: "/case-study/qr",
         targetId: "qr",
+        backVideoSrc: "/videos/QR/Landing.mp4",
     },
     {
         url: "/images/projects/2.png",
