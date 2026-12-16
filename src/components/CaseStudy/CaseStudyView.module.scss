@@ -275,29 +275,28 @@ $muted: rgba(43, 46, 48, 0.56);
 }
 
 .wide {
-  --wide-offset: clamp(17.5rem, 26vw, 25rem);
+  --wide-w: min(clamp(22rem, 50vw, 56rem), calc(100% - 28rem));
 
   .heroStage {
     min-height: auto;
-    justify-content: flex-start;
     padding-top: clamp(7rem, 21vh, 13.5rem);
-    padding-left: calc(var(--wide-offset) - var(--gutter));
   }
 
   .heroImageWrap {
-    width: min(clamp(26rem, 55.5vw, 56rem), 100%);
+    width: var(--wide-w);
     aspect-ratio: 1440 / 1024;
   }
 
   .narrative {
+    width: var(--wide-w);
+    margin-inline: auto;
     padding-top: clamp(2.5rem, 5vh, 4rem);
-    padding-left: calc(var(--wide-offset) - var(--gutter));
   }
 
   .storySection {
-    grid-template-columns: clamp(7rem, 18vw, 15.5rem) minmax(
+    grid-template-columns: clamp(6.5rem, 32%, 17rem) minmax(
       0,
-      clamp(20rem, 32vw, 31rem)
+      clamp(18rem, 62%, 31rem)
     );
   }
 }
@@ -313,8 +312,6 @@ $muted: rgba(43, 46, 48, 0.56);
   }
 
   .wide {
-    --wide-offset: clamp(16.5rem, 29vw, 20rem);
-
     .storySection {
       grid-template-columns: minmax(6.5rem, 28%) minmax(0, 1fr);
     }
@@ -370,7 +367,6 @@ $muted: rgba(43, 46, 48, 0.56);
   .wide {
     .heroStage {
       padding-top: 0;
-      padding-left: 0;
     }
 
     .heroImageWrap {
@@ -378,7 +374,7 @@ $muted: rgba(43, 46, 48, 0.56);
     }
 
     .narrative {
-      padding-left: 0;
+      width: 100%;
     }
 
     .storySection {
