@@ -39,6 +39,8 @@ export const vertexShader = /* glsl */ `
 export const fragmentShader = /* glsl */ `
   uniform sampler2D uTexture;
   uniform vec2 uImageSize;
+  uniform sampler2D uBackTexture;
+  uniform vec2 uBackSize;
   uniform float uOpacity;
 
   varying vec2 vUv;
@@ -46,11 +48,16 @@ export const fragmentShader = /* glsl */ `
   varying float vFacing;
 
   void main() {
-    float ratio = vAspect * uImageSize.y / uImageSize.x;
+    bool isBack = vFacing < 0.0;
+    vec2 texSize = isBack ? uBackSize : uImageSize;
+    float ratio = vAspect * texSize.y / max(texSize.x, 1.0);
     vec2 scale = min(vec2(1.0), vec2(ratio, 1.0 / ratio));
-    // The reverse face carries the same print, upright, with the DOM's cover crop.
-    vec2 uv = vec2(vFacing < 0.0 ? 1.0 - vUv.x : vUv.x, vUv.y);
-    vec4 color = texture2D(uTexture, (uv - 0.5) * scale + 0.5);
+    // Flip X on the back face so the reverse image or video stays upright.
+    vec2 uv = vec2(isBack ? 1.0 - vUv.x : vUv.x, vUv.y);
+    vec2 sampleUv = (uv - 0.5) * scale + 0.5;
+    vec4 color = isBack
+      ? texture2D(uBackTexture, sampleUv)
+      : texture2D(uTexture, sampleUv);
     float shade = mix(0.78, 1.0, abs(vFacing));
     gl_FragColor = vec4(color.rgb * shade, color.a * uOpacity);
     #include <colorspace_fragment>

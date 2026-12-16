@@ -19,6 +19,7 @@ interface GalleryItem {
     title: string;
     href?: string;
     targetId?: string;
+    backVideoSrc?: string;
 }
 
 const IMG: GalleryItem[] = [
@@ -33,6 +34,7 @@ const IMG: GalleryItem[] = [
         title: "Orbita Lamp (02)",
         href: "/case-study/orbita",
         targetId: "orbita",
+        backVideoSrc: "/videos/orbita/landing.mp4",
     },
     { url: "/images/projects/3.png", title: "Nicolas Pomares (03)" },
     { url: "/images/projects/5.png", title: "Naseeb by Qadr (05)" },
@@ -41,7 +43,7 @@ const IMG: GalleryItem[] = [
 ];
 
 export default function Landing() {
-    const { isTransitioning, startTransition } = usePageTransition();
+    const { isTransitioning, preloadVideo, startTransition } = usePageTransition();
     const landingRef = useRef<HTMLElement>(null);
     const galleryRef = useRef<HTMLDivElement>(null);
     const introRef = useRef<HTMLDivElement>(null);
@@ -59,6 +61,19 @@ export default function Landing() {
         setIsLoaded(true);
     }, []);
 
+    const handleGalleryPointerOver = useCallback(
+        (e: React.PointerEvent<HTMLDivElement>) => {
+            const anchor = (e.target as HTMLElement).closest<HTMLAnchorElement>(
+                "a[href]"
+            );
+            const href = anchor?.getAttribute("href");
+            if (!href) return;
+            const item = IMG.find((entry) => entry.href === href);
+            if (item?.backVideoSrc) preloadVideo(item.backVideoSrc);
+        },
+        [preloadVideo]
+    );
+
     const handleGalleryClick = useCallback(
         (e: React.MouseEvent<HTMLDivElement>) => {
             if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
@@ -75,7 +90,12 @@ export default function Landing() {
             if (!item?.targetId || !image) return;
 
             e.preventDefault();
-            startTransition({ image, href, targetId: item.targetId });
+            startTransition({
+                image,
+                href,
+                targetId: item.targetId,
+                backVideoSrc: item.backVideoSrc,
+            });
         },
         [startTransition]
     );
@@ -320,6 +340,7 @@ export default function Landing() {
                     ref={galleryRef}
                     className={styles.gallery}
                     data-phase="stacked"
+                    onPointerOver={handleGalleryPointerOver}
                     onClick={handleGalleryClick}
                 >
                     {IMG.map((item, index) => {

@@ -19,17 +19,25 @@ export interface TransitionPayload {
     image: HTMLImageElement;
     href: string;
     targetId: string;
+    backVideoSrc?: string;
+}
+
+export interface TransitionHandoff {
+    videoCurrentTime?: number;
 }
 
 interface TargetCallbacks {
     onTextReveal: () => void;
-    onArrive: () => void;
+    onArrive: (handoff?: TransitionHandoff) => void;
 }
 
 interface ActiveJob {
     targetId: string;
     image: HTMLImageElement;
     texture: THREE.Texture | null;
+    video: HTMLVideoElement | null;
+    videoTexture: THREE.VideoTexture | null;
+    cleanupVideoListeners?: () => void;
     tween?: gsap.core.Tween;
     timeout?: number;
     frame?: number;
@@ -37,6 +45,7 @@ interface ActiveJob {
 
 interface PageTransitionContextValue {
     isTransitioning: boolean;
+    preloadVideo: (src: string) => void;
     startTransition: (payload: TransitionPayload) => void;
     registerTarget: (
         targetId: string,
@@ -47,6 +56,7 @@ interface PageTransitionContextValue {
 
 const PageTransitionContext = createContext<PageTransitionContextValue>({
     isTransitioning: false,
+    preloadVideo: () => {},
     startTransition: () => {},
     registerTarget: () => false,
 });
@@ -80,6 +90,8 @@ function createStage(canvas: HTMLCanvasElement) {
         uEndRect: { value: new THREE.Vector4() },
         uTexture: { value: null as THREE.Texture | null },
         uImageSize: { value: new THREE.Vector2() },
+        uBackTexture: { value: null as THREE.Texture | null },
+        uBackSize: { value: new THREE.Vector2() },
         uOpacity: { value: 1 },
     };
     const material = new THREE.ShaderMaterial({
@@ -118,12 +130,40 @@ function createStage(canvas: HTMLCanvasElement) {
     };
 }
 
+function createVideoElement(src: string) {
+    const video = document.createElement("video");
+    video.src = src;
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    video.crossOrigin = "anonymous";
+    return video;
+}
+
 export function PageTransitionProvider({ children }: { children: ReactNode }) {
     const router = useRouter();
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const stageRef = useRef<ReturnType<typeof createStage> | null>(null);
     const jobRef = useRef<ActiveJob | null>(null);
+    const videoCacheRef = useRef<Map<string, HTMLVideoElement>>(new Map());
     const [isActive, setIsActive] = useState(false);
+
+    const getOrCreateVideo = useCallback((src: string) => {
+        const existing = videoCacheRef.current.get(src);
+        if (existing) return existing;
+        const video = createVideoElement(src);
+        videoCacheRef.current.set(src, video);
+        video.load();
+        return video;
+    }, []);
+
+    const preloadVideo = useCallback(
+        (src: string) => {
+            getOrCreateVideo(src);
+        },
+        [getOrCreateVideo]
+    );
 
     const clearJob = useCallback(() => {
         const job = jobRef.current;
@@ -131,22 +171,34 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
         window.clearTimeout(job.timeout);
         if (job.frame !== undefined) cancelAnimationFrame(job.frame);
         job.tween?.kill();
+        job.cleanupVideoListeners?.();
+        job.video?.pause();
+        job.videoTexture?.dispose();
         job.texture?.dispose();
-        if (stageRef.current) stageRef.current.uniforms.uTexture.value = null;
+        if (stageRef.current) {
+            stageRef.current.uniforms.uTexture.value = null;
+            stageRef.current.uniforms.uBackTexture.value = null;
+        }
         delete job.image.dataset.flightSource;
         jobRef.current = null;
         setIsActive(false);
     }, []);
 
     const startTransition = useCallback(
-        ({ image, href, targetId }: TransitionPayload) => {
+        ({ image, href, targetId, backVideoSrc }: TransitionPayload) => {
             if (jobRef.current) return;
             if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
                 router.push(href);
                 return;
             }
 
-            const job: ActiveJob = { image, targetId, texture: null };
+            const job: ActiveJob = {
+                image,
+                targetId,
+                texture: null,
+                video: null,
+                videoTexture: null,
+            };
             jobRef.current = job;
             const navigate = () => {
                 router.push(href);
@@ -170,6 +222,55 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                     texture.colorSpace = THREE.SRGBColorSpace;
                     uniforms.uTexture.value = texture;
                     uniforms.uImageSize.value.set(image.naturalWidth, image.naturalHeight);
+                    // Fallback to the front image on the back face until a video frame is ready.
+                    uniforms.uBackTexture.value = texture;
+                    uniforms.uBackSize.value.set(image.naturalWidth, image.naturalHeight);
+
+                    if (backVideoSrc) {
+                        const video = getOrCreateVideo(backVideoSrc);
+                        job.video = video;
+                        if (video.currentTime > 0.05) {
+                            video.currentTime = 0;
+                        }
+                        void video.play().catch(() => {});
+
+                        const attachVideo = () => {
+                            if (
+                                jobRef.current !== job ||
+                                video.readyState < 2 ||
+                                !video.videoWidth ||
+                                !video.videoHeight
+                            ) {
+                                return;
+                            }
+                            if (!job.videoTexture) {
+                                const videoTexture = new THREE.VideoTexture(video);
+                                videoTexture.colorSpace = THREE.SRGBColorSpace;
+                                videoTexture.minFilter = THREE.LinearFilter;
+                                videoTexture.magFilter = THREE.LinearFilter;
+                                job.videoTexture = videoTexture;
+                            }
+                            uniforms.uBackTexture.value = job.videoTexture;
+                            uniforms.uBackSize.value.set(
+                                video.videoWidth,
+                                video.videoHeight
+                            );
+                            stage.render();
+                        };
+
+                        if (video.readyState >= 2) {
+                            attachVideo();
+                        }
+                        video.addEventListener("loadeddata", attachVideo);
+                        video.addEventListener("canplay", attachVideo);
+                        video.addEventListener("playing", attachVideo);
+                        job.cleanupVideoListeners = () => {
+                            video.removeEventListener("loadeddata", attachVideo);
+                            video.removeEventListener("canplay", attachVideo);
+                            video.removeEventListener("playing", attachVideo);
+                        };
+                    }
+
                     uniforms.uStartRect.value.copy(centeredRect(image.getBoundingClientRect()));
                     uniforms.uEndRect.value.copy(uniforms.uStartRect.value);
                     uniforms.uProgress.value = 0;
@@ -186,13 +287,17 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                 }
             } catch {
                 // The landing page can still fade out when WebGL is unavailable.
+                job.cleanupVideoListeners?.();
+                job.video?.pause();
+                job.videoTexture?.dispose();
+                job.videoTexture = null;
                 job.texture?.dispose();
                 job.texture = null;
             }
             job.tween ??= gsap.delayedCall(EXIT_DURATION, navigate);
             setIsActive(true);
         },
-        [clearJob, router]
+        [clearJob, getOrCreateVideo, router]
     );
 
     const registerTarget = useCallback(
@@ -227,7 +332,11 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                         }
                     },
                     onComplete: () => {
-                        callbacks.onArrive();
+                        const handoff: TransitionHandoff = {};
+                        if (job.video && job.video.readyState >= 2) {
+                            handoff.videoCurrentTime = job.video.currentTime;
+                        }
+                        callbacks.onArrive(handoff);
                         job.tween = gsap.to(uniforms.uOpacity, {
                             value: 0,
                             duration: 0.12,
@@ -243,6 +352,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
     );
 
     useEffect(() => {
+        const videoCache = videoCacheRef.current;
         const handleResize = () => {
             stageRef.current?.resize();
             if (jobRef.current?.texture) stageRef.current?.render();
@@ -253,6 +363,12 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
             window.removeEventListener("resize", handleResize);
             window.removeEventListener("popstate", clearJob);
             clearJob();
+            videoCache.forEach((video) => {
+                video.pause();
+                video.removeAttribute("src");
+                video.load();
+            });
+            videoCache.clear();
             stageRef.current?.dispose();
             stageRef.current = null;
         };
@@ -260,7 +376,12 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
 
     return (
         <PageTransitionContext.Provider
-            value={{ isTransitioning: isActive, startTransition, registerTarget }}
+            value={{
+                isTransitioning: isActive,
+                preloadVideo,
+                startTransition,
+                registerTarget,
+            }}
         >
             {children}
             <div

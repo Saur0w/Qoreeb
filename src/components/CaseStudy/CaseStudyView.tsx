@@ -22,6 +22,7 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
     const { registerTarget } = usePageTransition();
     const containerRef = useRef<HTMLElement>(null);
     const heroImageWrapRef = useRef<HTMLDivElement>(null);
+    const heroVideoRef = useRef<HTMLVideoElement>(null);
     const lenisRef = useRef<Lenis | null>(null);
     const [activeSection, setActiveSection] = useState(
         project.sections[0]?.id ?? "summary"
@@ -106,7 +107,7 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
 
             mm.add("(prefers-reduced-motion: no-preference)", () => {
                 const heroWrap = heroImageWrapRef.current;
-                const heroImg = container.querySelector<HTMLElement>(
+                const heroMedia = container.querySelector<HTMLElement>(
                     `.${styles.heroImage}`
                 );
                 const heroTargets = gsap.utils.toArray<HTMLElement>(
@@ -172,10 +173,18 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
 
                 const arriving =
                     heroWrap &&
-                    heroImg &&
+                    heroMedia &&
                     registerTarget(project.id, heroWrap, {
                         onTextReveal: () => playHeroTextEntrance(),
-                        onArrive: () => {
+                        onArrive: (handoff) => {
+                            if (
+                                heroVideoRef.current &&
+                                typeof handoff?.videoCurrentTime === "number"
+                            ) {
+                                heroVideoRef.current.currentTime =
+                                    handoff.videoCurrentTime;
+                                void heroVideoRef.current.play().catch(() => {});
+                            }
                             gsap.set(heroWrap, { autoAlpha: 1 });
                             lenis?.start();
                         },
@@ -187,11 +196,11 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                         clipPath: "inset(0% 0% 0% 0%)",
                         autoAlpha: 0,
                     });
-                    gsap.set(heroImg, { scale: 1 });
+                    gsap.set(heroMedia, { scale: 1 });
                 } else {
-                    if (heroWrap && heroImg) {
+                    if (heroWrap && heroMedia) {
                         gsap.set(heroWrap, { clipPath: "inset(100% 0% 0% 0%)" });
-                        gsap.set(heroImg, { scale: 1.12 });
+                        gsap.set(heroMedia, { scale: 1.12 });
 
                         gsap.to(heroWrap, {
                             clipPath: "inset(0% 0% 0% 0%)",
@@ -199,7 +208,7 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                             delay: 0.1,
                             ease: "power3.inOut",
                         });
-                        gsap.to(heroImg, {
+                        gsap.to(heroMedia, {
                             scale: 1,
                             duration: 1.15,
                             delay: 0.1,
@@ -386,14 +395,29 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                 </aside>
 
                 <div className={styles.heroImageWrap} ref={heroImageWrapRef}>
-                    <Image
-                        src={project.heroImage.src}
-                        alt={project.heroImage.alt}
-                        fill
-                        preload
-                        sizes="(max-width: 768px) 88vw, 25vw"
-                        className={styles.heroImage}
-                    />
+                    {project.heroVideo ? (
+                        <video
+                            ref={heroVideoRef}
+                            src={project.heroVideo}
+                            poster={project.heroImage.src}
+                            autoPlay
+                            loop
+                            muted
+                            playsInline
+                            preload="auto"
+                            className={styles.heroImage}
+                            aria-label={project.heroImage.alt}
+                        />
+                    ) : (
+                        <Image
+                            src={project.heroImage.src}
+                            alt={project.heroImage.alt}
+                            fill
+                            preload
+                            sizes="(max-width: 768px) 88vw, 25vw"
+                            className={styles.heroImage}
+                        />
+                    )}
                 </div>
             </div>
 

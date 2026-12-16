@@ -22,6 +22,7 @@ export interface CaseStudyProject {
         src: string;
         alt: string;
     };
+    heroVideo?: string;
     meta: readonly CaseStudyMetaRow[];
     dev: {
         name: string;
@@ -129,6 +130,7 @@ export const ORBITA_PROJECT: CaseStudyProject = {
         src: "/images/projects/2.png",
         alt: "Orbita Lamp resting on a wooden side table",
     },
+    heroVideo: "/videos/orbita/landing.mp4",
     meta: [
         { label: "Industry", lines: ["Modern lighting", "Product Design"] },
         {
