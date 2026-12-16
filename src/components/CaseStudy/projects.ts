@@ -18,6 +18,7 @@ export interface CaseStudyMetaRow {
 export interface CaseStudyProject {
     id: string;
     title: string;
+    heroLayout?: "center" | "wide";
     heroImage: {
         src: string;
         alt: string;
@@ -126,6 +127,7 @@ export const QR_PROJECT: CaseStudyProject = {
 export const ORBITA_PROJECT: CaseStudyProject = {
     id: "orbita",
     title: "Orbita Lamp (02)",
+    heroLayout: "wide",
     heroImage: {
         src: "/images/projects/2.png",
         alt: "Orbita Lamp resting on a wooden side table",
@@ -150,7 +152,7 @@ export const ORBITA_PROJECT: CaseStudyProject = {
             entries: [
                 {
                     subheading: "Mission",
-                    body: "Orbita needed a flagship digital showcase worthy of its sculptural form and warm ambient glow. The objective was to translate the tactile presence of anodized metal and diffused light into an intimate, unhurried web experience.",
+                    body: "Orbita was preparing to launch its first product, a premium lighting object combining modernist design, advanced technology, and sculptural minimalism. The challenge was to communicate its €800 value to design-conscious buyers and build excitement for its first production run through pre-orders.",
                 },
                 {
                     subheading: "Outcome",

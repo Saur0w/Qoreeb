@@ -23,7 +23,8 @@ export const vertexShader = /* glsl */ `
     vFacing = cos(angle);
     vec2 local = position.xy * rect.zw;
     float depth = -direction * local.x * sin(angle) * 0.72;
-    local.x *= vFacing;
+    // Slightly widen the sweeping sheet mid-flip while landing exact at 0 and 1.
+    local.x *= vFacing * (1.0 + 0.14 * bend);
     local.x += direction * rect.z * bend * (0.58 * position.y + 0.18 * (1.0 - travel));
     local.y += rect.w * bend * (0.08 + 0.11 * position.x * vFacing);
 

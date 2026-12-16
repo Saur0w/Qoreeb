@@ -62,6 +62,7 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
             }
 
             const splits: SplitText[] = [];
+            const triggers: ScrollTrigger[] = [];
             const mm = gsap.matchMedia();
 
             const revealSplitBlock = (
@@ -171,11 +172,46 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                     }
                 };
 
+                const initScrollReveals = () => {
+                    const scrollSections = gsap.utils.toArray<HTMLElement>(
+                        "[data-scroll-block]",
+                        container
+                    );
+
+                    scrollSections.forEach((block) => {
+                        const splitTargets = Array.from(
+                            block.querySelectorAll<HTMLElement>("[data-reveal]")
+                        );
+
+                        triggers.push(
+                            ScrollTrigger.create({
+                                trigger: block,
+                                start: "top 94%",
+                                once: true,
+                                onEnter: () => {
+                                    splitTargets.forEach((el, i) => {
+                                        revealSplitBlock(el, {
+                                            delay: i * 0.05,
+                                            duration: 0.75,
+                                            stagger: 0.045,
+                                        });
+                                    });
+                                },
+                            })
+                        );
+                    });
+
+                    ScrollTrigger.refresh();
+                };
+
                 const arriving =
                     heroWrap &&
                     heroMedia &&
                     registerTarget(project.id, heroWrap, {
-                        onTextReveal: () => playHeroTextEntrance(),
+                        onTextReveal: () => {
+                            playHeroTextEntrance();
+                            initScrollReveals();
+                        },
                         onArrive: (handoff) => {
                             if (
                                 heroVideoRef.current &&
@@ -217,33 +253,8 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                     }
 
                     playHeroTextEntrance(0.12);
+                    initScrollReveals();
                 }
-
-                const scrollSections = gsap.utils.toArray<HTMLElement>(
-                    "[data-scroll-block]",
-                    container
-                );
-
-                scrollSections.forEach((block) => {
-                    const splitTargets = Array.from(
-                        block.querySelectorAll<HTMLElement>("[data-reveal]")
-                    );
-
-                    ScrollTrigger.create({
-                        trigger: block,
-                        start: "top 86%",
-                        once: true,
-                        onEnter: () => {
-                            splitTargets.forEach((el, i) => {
-                                revealSplitBlock(el, {
-                                    delay: i * 0.05,
-                                    duration: 0.75,
-                                    stagger: 0.045,
-                                });
-                            });
-                        },
-                    });
-                });
             });
 
             project.sections.forEach(({ id }) => {
@@ -263,6 +274,7 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
 
             return () => {
                 registerTarget(project.id, null);
+                triggers.forEach((t) => t.kill());
                 splits.forEach((s) => s.revert());
                 if (lenisTick) gsap.ticker.remove(lenisTick);
                 lenis?.destroy();
@@ -280,7 +292,12 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
     };
 
     return (
-        <section className={styles.caseStudy} ref={containerRef}>
+        <section
+            className={`${styles.caseStudy} ${
+                project.heroLayout === "wide" ? styles.wide : ""
+            }`}
+            ref={containerRef}
+        >
             <div className={styles.heroStage}>
                 <aside className={styles.sidebar} aria-label="Case study details">
                     <h1 className={styles.title} data-hero-reveal>
@@ -414,7 +431,11 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                             alt={project.heroImage.alt}
                             fill
                             preload
-                            sizes="(max-width: 768px) 88vw, 25vw"
+                            sizes={
+                                project.heroLayout === "wide"
+                                    ? "(max-width: 768px) 92vw, 56vw"
+                                    : "(max-width: 768px) 88vw, 25vw"
+                            }
                             className={styles.heroImage}
                         />
                     )}
