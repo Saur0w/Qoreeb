@@ -28,7 +28,7 @@ export interface TransitionHandoff {
 
 interface TargetCallbacks {
     onTextReveal: () => void;
-    onArrive: (handoff?: TransitionHandoff) => void;
+    onArrive: (handoff?: TransitionHandoff, onReady?: () => void) => void;
 }
 
 interface ActiveJob {
@@ -38,7 +38,14 @@ interface ActiveJob {
     video: HTMLVideoElement | null;
     videoTexture: THREE.VideoTexture | null;
     cleanupVideoListeners?: () => void;
+    callbacks?: TargetCallbacks;
+    tick?: gsap.TickerCallback;
+    elapsed: number;
+    navigated: boolean;
+    targetReady: boolean;
+    revealed: boolean;
     tween?: gsap.core.Tween;
+    delayedNavigate?: gsap.core.Tween;
     timeout?: number;
     frame?: number;
 }
@@ -65,9 +72,9 @@ export function usePageTransition() {
     return useContext(PageTransitionContext);
 }
 
-const EXIT_DURATION = 0.3;
-const FLIGHT_DURATION = 1.25;
-const EXIT_PROGRESS = EXIT_DURATION / FLIGHT_DURATION;
+const EXIT_DURATION = 0.16;
+const FLIGHT_DURATION = 0.96;
+const TRAVEL_START = 0.21;
 
 function centeredRect(rect: DOMRect) {
     return new THREE.Vector4(
@@ -85,7 +92,7 @@ function createStage(canvas: HTMLCanvasElement) {
     const geometry = new THREE.PlaneGeometry(1, 1, 32, 80);
     const uniforms = {
         uProgress: { value: 0 },
-        uExitProgress: { value: EXIT_PROGRESS },
+        uExitProgress: { value: TRAVEL_START },
         uStartRect: { value: new THREE.Vector4() },
         uEndRect: { value: new THREE.Vector4() },
         uTexture: { value: null as THREE.Texture | null },
@@ -170,7 +177,9 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
         if (!job) return;
         window.clearTimeout(job.timeout);
         if (job.frame !== undefined) cancelAnimationFrame(job.frame);
+        if (job.tick) gsap.ticker.remove(job.tick);
         job.tween?.kill();
+        job.delayedNavigate?.kill();
         job.cleanupVideoListeners?.();
         job.video?.pause();
         job.videoTexture?.dispose();
@@ -183,6 +192,42 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
         jobRef.current = null;
         setIsActive(false);
     }, []);
+
+    const finishArrival = useCallback(
+        (job: ActiveJob) => {
+            const stage = stageRef.current;
+            if (jobRef.current !== job || !stage) return;
+
+            const handoff: TransitionHandoff = {};
+            if (job.video && job.video.readyState >= 2) {
+                handoff.videoCurrentTime = job.video.currentTime;
+                job.video.pause();
+            }
+
+            let faded = false;
+            const fadeOut = () => {
+                if (faded || jobRef.current !== job) return;
+                faded = true;
+                window.clearTimeout(job.timeout);
+                job.tween?.kill();
+                job.tween = gsap.to(stage.uniforms.uOpacity, {
+                    value: 0,
+                    duration: 0.07,
+                    ease: "power2.out",
+                    onUpdate: stage.render,
+                    onComplete: clearJob,
+                });
+            };
+
+            job.timeout = window.setTimeout(fadeOut, 160);
+            if (job.callbacks) {
+                job.callbacks.onArrive(handoff, fadeOut);
+            } else {
+                fadeOut();
+            }
+        },
+        [clearJob]
+    );
 
     const startTransition = useCallback(
         ({ image, href, targetId, backVideoSrc }: TransitionPayload) => {
@@ -198,12 +243,16 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                 texture: null,
                 video: null,
                 videoTexture: null,
+                elapsed: 0,
+                navigated: false,
+                targetReady: false,
+                revealed: false,
             };
             jobRef.current = job;
             const navigate = () => {
                 router.push(href);
                 // Release the overlay even if the destination fails to mount.
-                job.timeout = window.setTimeout(clearJob, 3000);
+                job.timeout = window.setTimeout(clearJob, 4000);
             };
 
             try {
@@ -277,13 +326,46 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                     uniforms.uOpacity.value = 1;
                     stage.render();
                     image.dataset.flightSource = "";
-                    job.tween = gsap.to(uniforms.uProgress, {
-                        value: EXIT_PROGRESS,
-                        duration: EXIT_DURATION,
-                        ease: "none",
-                        onUpdate: stage.render,
-                        onComplete: navigate,
-                    });
+
+                    // Single continuous flight loop avoids a pause between exit and target mount.
+                    const tick: gsap.TickerCallback = (_time, deltaMs) => {
+                        if (jobRef.current !== job) {
+                            gsap.ticker.remove(tick);
+                            return;
+                        }
+
+                        const dt = Math.min(Math.max(deltaMs, 0) / 1000, 0.034);
+                        job.elapsed += dt;
+
+                        if (!job.navigated && job.elapsed >= EXIT_DURATION) {
+                            job.navigated = true;
+                            navigate();
+                        }
+
+                        let progress = job.elapsed / FLIGHT_DURATION;
+                        if (!job.targetReady && progress > TRAVEL_START) {
+                            progress = TRAVEL_START;
+                            job.elapsed = TRAVEL_START * FLIGHT_DURATION;
+                        }
+
+                        const clamped = Math.min(progress, 1);
+                        uniforms.uProgress.value = clamped;
+                        stage.render();
+
+                        if (!job.revealed && job.targetReady && clamped >= 0.68) {
+                            job.revealed = true;
+                            job.callbacks?.onTextReveal();
+                        }
+
+                        if (clamped >= 1) {
+                            gsap.ticker.remove(tick);
+                            job.tick = undefined;
+                            finishArrival(job);
+                        }
+                    };
+
+                    job.tick = tick;
+                    gsap.ticker.add(tick);
                 }
             } catch {
                 // The landing page can still fade out when WebGL is unavailable.
@@ -294,10 +376,12 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                 job.texture?.dispose();
                 job.texture = null;
             }
-            job.tween ??= gsap.delayedCall(EXIT_DURATION, navigate);
+            if (!job.tick) {
+                job.delayedNavigate = gsap.delayedCall(EXIT_DURATION, navigate);
+            }
             setIsActive(true);
         },
-        [clearJob, getOrCreateVideo, router]
+        [clearJob, finishArrival, getOrCreateVideo, router]
     );
 
     const registerTarget = useCallback(
@@ -305,7 +389,10 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
             const job = jobRef.current;
             if (!job || job.targetId !== targetId) return false;
             if (job.frame !== undefined) cancelAnimationFrame(job.frame);
-            if (!el || !callbacks) return false;
+            if (!el || !callbacks) {
+                job.callbacks = undefined;
+                return false;
+            }
 
             const stage = stageRef.current;
             if (!stage || !job.texture) {
@@ -313,38 +400,13 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                 return false;
             }
 
+            job.callbacks = callbacks;
             // Wait for route layout and scroll restoration before measuring the hero.
             job.frame = requestAnimationFrame(() => {
+                if (jobRef.current !== job) return;
                 window.clearTimeout(job.timeout);
-                const { uniforms } = stage;
-                uniforms.uEndRect.value.copy(centeredRect(el.getBoundingClientRect()));
-
-                let revealed = false;
-                job.tween = gsap.to(uniforms.uProgress, {
-                    value: 1,
-                    duration: FLIGHT_DURATION - EXIT_DURATION,
-                    ease: "none",
-                    onUpdate: () => {
-                        stage.render();
-                        if (!revealed && uniforms.uProgress.value >= 0.76) {
-                            revealed = true;
-                            callbacks.onTextReveal();
-                        }
-                    },
-                    onComplete: () => {
-                        const handoff: TransitionHandoff = {};
-                        if (job.video && job.video.readyState >= 2) {
-                            handoff.videoCurrentTime = job.video.currentTime;
-                        }
-                        callbacks.onArrive(handoff);
-                        job.tween = gsap.to(uniforms.uOpacity, {
-                            value: 0,
-                            duration: 0.12,
-                            onUpdate: stage.render,
-                            onComplete: clearJob,
-                        });
-                    },
-                });
+                stage.uniforms.uEndRect.value.copy(centeredRect(el.getBoundingClientRect()));
+                job.targetReady = true;
             });
             return true;
         },

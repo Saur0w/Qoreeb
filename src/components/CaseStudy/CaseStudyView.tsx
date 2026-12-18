@@ -63,6 +63,7 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
 
             const splits: SplitText[] = [];
             const triggers: ScrollTrigger[] = [];
+            const videoSyncAbort = new AbortController();
             const mm = gsap.matchMedia();
 
             const revealSplitBlock = (
@@ -99,18 +100,11 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                 );
                 gsap.set(`.${styles.liveArrowWrap}`, { autoAlpha: 1, x: 0 });
                 gsap.set(`.${styles.liveLine}`, { scaleX: 1 });
-                gsap.set(`.${styles.heroImageWrap}`, {
-                    clipPath: "inset(0% 0% 0% 0%)",
-                    autoAlpha: 1,
-                });
-                gsap.set(`.${styles.heroImage}`, { scale: 1 });
+                gsap.set(`.${styles.heroImageWrap}`, { autoAlpha: 1 });
             });
 
             mm.add("(prefers-reduced-motion: no-preference)", () => {
                 const heroWrap = heroImageWrapRef.current;
-                const heroMedia = container.querySelector<HTMLElement>(
-                    `.${styles.heroImage}`
-                );
                 const heroTargets = gsap.utils.toArray<HTMLElement>(
                     "[data-hero-reveal]",
                     container
@@ -129,9 +123,9 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                 const playHeroTextEntrance = (baseDelay = 0) => {
                     heroTargets.forEach((el, index) => {
                         revealSplitBlock(el, {
-                            delay: baseDelay + index * 0.04,
-                            duration: 0.72,
-                            stagger: 0.04,
+                            delay: baseDelay + index * 0.025,
+                            duration: 0.62,
+                            stagger: 0.035,
                         });
                     });
 
@@ -139,9 +133,9 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                         gsap.set(heroLinks, { autoAlpha: 1 });
                         gsap.from(heroLinks, {
                             yPercent: 110,
-                            duration: 0.7,
-                            stagger: 0.035,
-                            delay: baseDelay + 0.12,
+                            duration: 0.6,
+                            stagger: 0.03,
+                            delay: baseDelay + 0.08,
                             ease: "power3.out",
                             clearProps: "transform",
                         });
@@ -154,8 +148,8 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                             {
                                 autoAlpha: 1,
                                 x: 0,
-                                duration: 0.5,
-                                delay: baseDelay + 0.22,
+                                duration: 0.42,
+                                delay: baseDelay + 0.16,
                                 ease: "power3.out",
                                 clearProps: "transform",
                             }
@@ -165,8 +159,8 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                     if (liveLine) {
                         gsap.to(liveLine, {
                             scaleX: 1,
-                            duration: 0.75,
-                            delay: baseDelay + 0.15,
+                            duration: 0.58,
+                            delay: baseDelay + 0.1,
                             ease: "power3.inOut",
                         });
                     }
@@ -206,53 +200,59 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
 
                 const arriving =
                     heroWrap &&
-                    heroMedia &&
                     registerTarget(project.id, heroWrap, {
                         onTextReveal: () => {
                             playHeroTextEntrance();
                             initScrollReveals();
                         },
-                        onArrive: (handoff) => {
-                            if (
-                                heroVideoRef.current &&
-                                typeof handoff?.videoCurrentTime === "number"
-                            ) {
-                                heroVideoRef.current.currentTime =
-                                    handoff.videoCurrentTime;
-                                void heroVideoRef.current.play().catch(() => {});
-                            }
+                        onArrive: (handoff, onReady) => {
                             gsap.set(heroWrap, { autoAlpha: 1 });
                             lenis?.start();
+
+                            const video = heroVideoRef.current;
+                            const targetTime = handoff?.videoCurrentTime;
+                            if (!video || typeof targetTime !== "number") {
+                                requestAnimationFrame(() => onReady?.());
+                                return;
+                            }
+
+                            const syncAndPlay = () => {
+                                if (Math.abs(video.currentTime - targetTime) > 0.04) {
+                                    video.currentTime = targetTime;
+                                }
+                                const completeSync = () => {
+                                    void video.play().catch(() => {});
+                                    requestAnimationFrame(() => onReady?.());
+                                };
+                                if (video.seeking) {
+                                    video.addEventListener("seeked", completeSync, {
+                                        once: true,
+                                        signal: videoSyncAbort.signal,
+                                    });
+                                } else {
+                                    completeSync();
+                                }
+                            };
+
+                            if (video.readyState >= 1) {
+                                syncAndPlay();
+                            } else {
+                                video.addEventListener("loadedmetadata", syncAndPlay, {
+                                    once: true,
+                                    signal: videoSyncAbort.signal,
+                                });
+                            }
                         },
                     });
 
                 if (arriving) {
                     lenis?.stop();
-                    gsap.set(heroWrap, {
-                        clipPath: "inset(0% 0% 0% 0%)",
-                        autoAlpha: 0,
-                    });
-                    gsap.set(heroMedia, { scale: 1 });
+                    gsap.set(heroWrap, { autoAlpha: 0 });
                 } else {
-                    if (heroWrap && heroMedia) {
-                        gsap.set(heroWrap, { clipPath: "inset(100% 0% 0% 0%)" });
-                        gsap.set(heroMedia, { scale: 1.12 });
-
-                        gsap.to(heroWrap, {
-                            clipPath: "inset(0% 0% 0% 0%)",
-                            duration: 0.95,
-                            delay: 0.1,
-                            ease: "power3.inOut",
-                        });
-                        gsap.to(heroMedia, {
-                            scale: 1,
-                            duration: 1.15,
-                            delay: 0.1,
-                            ease: "power3.out",
-                        });
+                    if (heroWrap) {
+                        gsap.set(heroWrap, { autoAlpha: 1 });
                     }
-
-                    playHeroTextEntrance(0.12);
+                    playHeroTextEntrance(0.06);
                     initScrollReveals();
                 }
             });
@@ -273,6 +273,7 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
             ScrollTrigger.refresh();
 
             return () => {
+                videoSyncAbort.abort();
                 registerTarget(project.id, null);
                 triggers.forEach((t) => t.kill());
                 splits.forEach((s) => s.revert());
