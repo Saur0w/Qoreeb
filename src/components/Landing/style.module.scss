@@ -226,20 +226,20 @@
   .introCopy,
   .cta,
   .cardTitle {
-    animation: textExit 170ms cubic-bezier(0.4, 0, 1, 1) both;
+    animation: textExit 140ms cubic-bezier(0.4, 0, 1, 1) both;
   }
 
   .cta {
-    animation-delay: 20ms;
+    animation-delay: 15ms;
   }
 
   .ctaLine {
     scale: 0 1;
-    transition: scale 160ms cubic-bezier(0.4, 0, 1, 1);
+    transition: scale 130ms cubic-bezier(0.4, 0, 1, 1);
   }
 
   .cardInner {
-    animation: galleryExit 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: galleryExit 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .cardInner:has([data-flight-source]) {

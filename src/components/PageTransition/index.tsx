@@ -27,7 +27,6 @@ export interface TransitionHandoff {
 }
 
 interface TargetCallbacks {
-    onTextReveal: () => void;
     onArrive: (handoff?: TransitionHandoff, onReady?: () => void) => void;
 }
 
@@ -43,7 +42,6 @@ interface ActiveJob {
     elapsed: number;
     navigated: boolean;
     targetReady: boolean;
-    revealed: boolean;
     tween?: gsap.core.Tween;
     delayedNavigate?: gsap.core.Tween;
     timeout?: number;
@@ -72,9 +70,9 @@ export function usePageTransition() {
     return useContext(PageTransitionContext);
 }
 
-const EXIT_DURATION = 0.16;
-const FLIGHT_DURATION = 0.96;
-const TRAVEL_START = 0.21;
+const EXIT_DURATION = 0.12;
+const FLIGHT_DURATION = 1.05;
+const TRAVEL_START = 0.15;
 
 function centeredRect(rect: DOMRect) {
     return new THREE.Vector4(
@@ -89,7 +87,7 @@ function createStage(canvas: HTMLCanvasElement) {
     const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(45);
-    const geometry = new THREE.PlaneGeometry(1, 1, 32, 80);
+    const geometry = new THREE.PlaneGeometry(1, 1, 40, 96);
     const uniforms = {
         uProgress: { value: 0 },
         uExitProgress: { value: TRAVEL_START },
@@ -99,6 +97,7 @@ function createStage(canvas: HTMLCanvasElement) {
         uImageSize: { value: new THREE.Vector2() },
         uBackTexture: { value: null as THREE.Texture | null },
         uBackSize: { value: new THREE.Vector2() },
+        uBackIsVideo: { value: 0 },
         uOpacity: { value: 1 },
     };
     const material = new THREE.ShaderMaterial({
@@ -144,7 +143,6 @@ function createVideoElement(src: string) {
     video.loop = true;
     video.playsInline = true;
     video.preload = "auto";
-    video.crossOrigin = "anonymous";
     return video;
 }
 
@@ -161,6 +159,21 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
         if (existing) return existing;
         const video = createVideoElement(src);
         videoCacheRef.current.set(src, video);
+        // Decode the first keyframe silently ahead of click so VideoTexture renders immediately.
+        const warmFrame = () => {
+            if (!videoCacheRef.current.has(src) || jobRef.current?.video === video) {
+                return;
+            }
+            void video
+                .play()
+                .then(() => {
+                    if (jobRef.current?.video !== video) {
+                        video.pause();
+                    }
+                })
+                .catch(() => {});
+        };
+        video.addEventListener("loadeddata", warmFrame, { once: true });
         video.load();
         return video;
     }, []);
@@ -187,6 +200,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
         if (stageRef.current) {
             stageRef.current.uniforms.uTexture.value = null;
             stageRef.current.uniforms.uBackTexture.value = null;
+            stageRef.current.uniforms.uBackIsVideo.value = 0;
         }
         delete job.image.dataset.flightSource;
         jobRef.current = null;
@@ -246,7 +260,6 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                 elapsed: 0,
                 navigated: false,
                 targetReady: false,
-                revealed: false,
             };
             jobRef.current = job;
             const navigate = () => {
@@ -271,19 +284,24 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                     texture.colorSpace = THREE.SRGBColorSpace;
                     uniforms.uTexture.value = texture;
                     uniforms.uImageSize.value.set(image.naturalWidth, image.naturalHeight);
+                    uniforms.uStartRect.value.copy(centeredRect(image.getBoundingClientRect()));
+                    uniforms.uEndRect.value.copy(uniforms.uStartRect.value);
+                    uniforms.uProgress.value = 0;
+                    uniforms.uOpacity.value = 1;
                     // Fallback to the front image on the back face until a video frame is ready.
                     uniforms.uBackTexture.value = texture;
                     uniforms.uBackSize.value.set(image.naturalWidth, image.naturalHeight);
+                    uniforms.uBackIsVideo.value = 0;
 
                     if (backVideoSrc) {
                         const video = getOrCreateVideo(backVideoSrc);
                         job.video = video;
-                        if (video.currentTime > 0.05) {
+                        if (video.currentTime > 0.25) {
                             video.currentTime = 0;
                         }
                         void video.play().catch(() => {});
 
-                        const attachVideo = () => {
+                        const attachVideo = (renderNow: boolean) => {
                             if (
                                 jobRef.current !== job ||
                                 video.readyState < 2 ||
@@ -304,26 +322,24 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                                 video.videoWidth,
                                 video.videoHeight
                             );
-                            stage.render();
+                            uniforms.uBackIsVideo.value = 1;
+                            if (renderNow) stage.render();
                         };
 
+                        const onVideoEvent = () => attachVideo(true);
                         if (video.readyState >= 2) {
-                            attachVideo();
+                            attachVideo(false);
                         }
-                        video.addEventListener("loadeddata", attachVideo);
-                        video.addEventListener("canplay", attachVideo);
-                        video.addEventListener("playing", attachVideo);
+                        video.addEventListener("loadeddata", onVideoEvent);
+                        video.addEventListener("canplay", onVideoEvent);
+                        video.addEventListener("playing", onVideoEvent);
                         job.cleanupVideoListeners = () => {
-                            video.removeEventListener("loadeddata", attachVideo);
-                            video.removeEventListener("canplay", attachVideo);
-                            video.removeEventListener("playing", attachVideo);
+                            video.removeEventListener("loadeddata", onVideoEvent);
+                            video.removeEventListener("canplay", onVideoEvent);
+                            video.removeEventListener("playing", onVideoEvent);
                         };
                     }
 
-                    uniforms.uStartRect.value.copy(centeredRect(image.getBoundingClientRect()));
-                    uniforms.uEndRect.value.copy(uniforms.uStartRect.value);
-                    uniforms.uProgress.value = 0;
-                    uniforms.uOpacity.value = 1;
                     stage.render();
                     image.dataset.flightSource = "";
 
@@ -334,7 +350,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                             return;
                         }
 
-                        const dt = Math.min(Math.max(deltaMs, 0) / 1000, 0.034);
+                        const dt = Math.min(Math.max(deltaMs, 0) / 1000, 0.05);
                         job.elapsed += dt;
 
                         if (!job.navigated && job.elapsed >= EXIT_DURATION) {
@@ -351,11 +367,6 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                         const clamped = Math.min(progress, 1);
                         uniforms.uProgress.value = clamped;
                         stage.render();
-
-                        if (!job.revealed && job.targetReady && clamped >= 0.68) {
-                            job.revealed = true;
-                            job.callbacks?.onTextReveal();
-                        }
 
                         if (clamped >= 1) {
                             gsap.ticker.remove(tick);

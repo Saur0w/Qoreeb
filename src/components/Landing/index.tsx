@@ -5,7 +5,7 @@ import gsap from "gsap";
 import { Flip } from "gsap/Flip";
 import { SplitText } from "gsap/SplitText";
 import { useGSAP } from "@gsap/react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Loader from "@/components/Loader";
 import Image from "next/image";
@@ -63,6 +63,13 @@ export default function Landing() {
     const handleLoadComplete = useCallback(() => {
         setIsLoaded(true);
     }, []);
+
+    useEffect(() => {
+        IMG.forEach((entry) => {
+            if (entry.href) router.prefetch(entry.href);
+            if (entry.backVideoSrc) preloadVideo(entry.backVideoSrc);
+        });
+    }, [preloadVideo, router]);
 
     const handleGalleryPointerOver = useCallback(
         (e: React.PointerEvent<HTMLDivElement>) => {
@@ -162,9 +169,6 @@ export default function Landing() {
     useGSAP(
         () => {
             if (!isLoaded) return;
-            IMG.forEach((entry) => {
-                if (entry.href) router.prefetch(entry.href);
-            });
             const gallery = galleryRef.current;
             if (!gallery) return;
 

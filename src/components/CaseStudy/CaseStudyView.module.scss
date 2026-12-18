@@ -12,20 +12,6 @@ $muted: rgba(43, 46, 48, 0.56);
   padding: 0 var(--gutter) clamp(6rem, 12vh, 9rem);
   font-family: var(--font-neue-montreal), sans-serif;
   color: $color;
-
-  [data-hero-reveal],
-  [data-reveal],
-  [data-hero-link],
-  [data-link-reveal] {
-    opacity: 0;
-    visibility: hidden;
-  }
-}
-
-.mask {
-  display: inline-block;
-  overflow: hidden;
-  vertical-align: top;
 }
 
 .sidebar {
@@ -120,8 +106,6 @@ $muted: rgba(43, 46, 48, 0.56);
 .liveArrowWrap {
   display: inline-flex;
   flex-shrink: 0;
-  opacity: 0;
-  visibility: hidden;
 }
 
 .liveArrow {
@@ -136,8 +120,6 @@ $muted: rgba(43, 46, 48, 0.56);
   bottom: 0;
   height: 1px;
   background-color: rgba(43, 46, 48, 0.65);
-  transform: scaleX(0);
-  transform-origin: left center;
 }
 
 .indexGrid {

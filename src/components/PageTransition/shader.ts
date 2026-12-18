@@ -18,22 +18,30 @@ export const vertexShader = /* glsl */ `
   void main() {
     float t = clamp(uProgress, 0.0, 1.0);
     // Lift immediately on click; horizontal flight begins once the hero rect is ready.
-    float travel = smoothOut((t - uExitProgress) / max(1.0 - uExitProgress, 0.001), 0.55);
+    float travel = smoothOut((t - uExitProgress) / max(1.0 - uExitProgress, 0.001), 0.58);
     vec4 rect = mix(uStartRect, uEndRect, travel);
     float direction = uStartRect.x > 0.0 ? -1.0 : 1.0;
-    float lift = sin(t * 3.14159265);
-    float bend = lift * lift;
 
-    // Gentle staggered turn across rows, guaranteed 0 at t=0 and PI before t=1.
-    float turn = smoothOut((t + position.y * 0.14 - 0.07) / 0.82, 0.45);
+    // Staggered sheet turn across rows, guaranteed 0 at t=0 and PI cleanly before t=1.
+    float turn = smoothOut((t + position.y * 0.12 - 0.06) / 0.84, 0.5);
     float angle = 3.14159265 * turn;
     vFacing = cos(angle);
+
+    // Lock ribbon wave to each row's instantaneous flip angle so peak flow matches edge-on.
+    float flipSin = sin(angle);
+    float flipWave = flipSin * flipSin;
+    float flightLift = sin(3.14159265 * travel);
+    float flightArch = flightLift * flightLift;
+
     vec2 local = position.xy * rect.zw;
-    float depth = -direction * local.x * sin(angle) * 0.65;
-    // Subtle mid-flip swell and sheet flow while landing exact at 0 and 1.
-    local.x *= vFacing * (1.0 + 0.07 * bend);
-    local.x += direction * rect.z * bend * (0.22 * position.y + 0.06 * (1.0 - travel));
-    local.y += rect.w * bend * (0.04 + 0.05 * position.x * vFacing);
+    float depth =
+      -direction * local.x * flipSin * 0.65 +
+      min(rect.z, rect.w) * 0.08 * flightArch;
+
+    // Fluid ribbon wave & subtle mid-flip expand while landing exact at 0 and 1.
+    local.x *= vFacing * (1.0 + 0.06 * flipWave);
+    local.x += direction * rect.z * (0.18 * position.y * flipWave + 0.05 * flightArch * (1.0 - travel));
+    local.y += rect.w * (0.045 * flightArch + 0.04 * position.x * vFacing * flipWave);
 
     // Keep perspective local to the sheet, even for a card at the viewport edge.
     vec4 center = modelViewMatrix * vec4(rect.xy, 0.0, 1.0);
@@ -49,11 +57,20 @@ export const fragmentShader = /* glsl */ `
   uniform vec2 uImageSize;
   uniform sampler2D uBackTexture;
   uniform vec2 uBackSize;
+  uniform float uBackIsVideo;
   uniform float uOpacity;
 
   varying vec2 vUv;
   varying float vAspect;
   varying float vFacing;
+
+  // Three.js uploads VideoTexture with forceLinearTransfer (RGBA8 sRGB bytes).
+  // Linearize back-face video samples so colorspace_fragment won't double-encode gamma.
+  vec3 srgbToLinear(vec3 c) {
+    vec3 lo = c * 0.0773993808;
+    vec3 hi = pow(max(c * 0.9478672986 + vec3(0.0521327014), vec3(1e-5)), vec3(2.4));
+    return mix(hi, lo, vec3(lessThanEqual(c, vec3(0.04045))));
+  }
 
   void main() {
     bool isBack = vFacing < 0.0;
@@ -66,7 +83,10 @@ export const fragmentShader = /* glsl */ `
     vec4 color = isBack
       ? texture2D(uBackTexture, sampleUv)
       : texture2D(uTexture, sampleUv);
-    float shade = mix(0.86, 1.0, abs(vFacing));
+    if (isBack && uBackIsVideo > 0.5) {
+      color.rgb = srgbToLinear(color.rgb);
+    }
+    float shade = mix(0.88, 1.0, abs(vFacing));
     gl_FragColor = vec4(color.rgb * shade, color.a * uOpacity);
     #include <colorspace_fragment>
   }
