@@ -197,9 +197,6 @@ $muted: rgba(43, 46, 48, 0.56);
   width: clamp(17rem, 25vw, 24rem);
   aspect-ratio: 1 / 1;
   overflow: hidden;
-  background-color: rgba(20, 20, 19, 0.12);
-  clip-path: inset(100% 0% 0% 0%);
-  will-change: clip-path;
 }
 
 .heroImage {
@@ -209,7 +206,6 @@ $muted: rgba(43, 46, 48, 0.56);
   object-fit: cover;
   user-select: none;
   pointer-events: none;
-  will-change: transform;
 }
 
 .narrative {
