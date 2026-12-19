@@ -46,7 +46,14 @@ const IMG: GalleryItem[] = [
 
 export default function Landing() {
     const router = useRouter();
-    const { isTransitioning, preloadVideo, startTransition } = usePageTransition();
+    const {
+        isTransitioning,
+        transitionDirection,
+        preloadVideo,
+        startTransition,
+        hasPendingReturn,
+        registerTarget,
+    } = usePageTransition();
     const landingRef = useRef<HTMLElement>(null);
     const galleryRef = useRef<HTMLDivElement>(null);
     const introRef = useRef<HTMLDivElement>(null);
@@ -59,7 +66,7 @@ export default function Landing() {
     const splitRef = useRef<SplitText | null>(null);
     const introSplitRef = useRef<SplitText | null>(null);
     const exitSplitRef = useRef<SplitText | null>(null);
-    const [isLoaded, setIsLoaded] = useState(false);
+    const [isLoaded, setIsLoaded] = useState(() => hasPendingReturn() !== null);
 
     const handleLoadComplete = useCallback(() => {
         setIsLoaded(true);
@@ -196,7 +203,7 @@ export default function Landing() {
     useGSAP(
         () => {
             const gallery = galleryRef.current;
-            if (!gallery || hasFlippedRef.current) return;
+            if (!gallery || hasFlippedRef.current || hasPendingReturn() !== null) return;
 
             const cardInners = gsap.utils.toArray<HTMLElement>(
                 `.${styles.cardInner}`
@@ -253,6 +260,7 @@ export default function Landing() {
             if (!gallery) return;
 
             // Next reactivates the cached page on Back. Rebuild the loop without replaying the intro.
+            const pendingReturnId = hasPendingReturn();
             const returning = hasFlippedRef.current;
             hasFlippedRef.current = true;
 
@@ -271,6 +279,127 @@ export default function Landing() {
                 cleanupLoopRef.current?.();
                 cleanupLoopRef.current = null;
             };
+
+            if (pendingReturnId) {
+                gallery.dataset.phase = "expanded";
+                gsap.set(cardInners, { clipPath: "inset(0% 0% 0% 0%)" });
+                gsap.set(gallery.querySelectorAll(`.${styles.image}`), { scale: 1 });
+                cleanupLoopRef.current?.();
+                cleanupLoopRef.current = createInfiniteGallery({ gallery });
+
+                const returnImg = gallery.querySelector<HTMLImageElement>(
+                    `.${styles.card}[data-target-id="${pendingReturnId}"]:not([aria-hidden="true"]) img`
+                );
+
+                const introTargets = [introCopyRef.current, ctaTextRef.current].filter(
+                    (el): el is HTMLElement => el !== null
+                );
+                const titleTargets = Array.from(
+                    gallery.querySelectorAll<HTMLElement>(`.${styles.cardTitle}`)
+                );
+                const originalTitles = Array.from(
+                    gallery.querySelectorAll<HTMLElement>(
+                        `.${styles.card}:not([aria-hidden="true"]) .${styles.cardTitle}`
+                    )
+                );
+
+                gsap.set(titleTargets, { autoAlpha: 1 });
+                if (introRef.current) gsap.set(introRef.current, { autoAlpha: 1 });
+                if (ctaArrowRef.current) {
+                    gsap.set(ctaArrowRef.current, { autoAlpha: 0, x: -6 });
+                }
+                if (ctaLineRef.current) gsap.set(ctaLineRef.current, { scaleX: 0 });
+
+                introSplitRef.current?.revert();
+                splitRef.current?.revert();
+                const introSplit = SplitText.create(introTargets, {
+                    type: "lines",
+                    mask: "lines",
+                });
+                const titleSplit = SplitText.create(originalTitles, {
+                    type: "lines",
+                    mask: "lines",
+                });
+                introSplitRef.current = introSplit;
+                splitRef.current = titleSplit;
+
+                gsap.set(introSplit.lines, { yPercent: 110 });
+                gsap.set(titleSplit.lines, { yPercent: 110 });
+
+                let revealed = false;
+                const playReturnReveal = () => {
+                    if (revealed) return;
+                    revealed = true;
+                    gsap.to(introSplit.lines, {
+                        yPercent: 0,
+                        duration: 0.72,
+                        stagger: 0.032,
+                        ease: "power4.out",
+                        clearProps: "transform",
+                        onComplete: () => {
+                            introSplit.revert();
+                            if (introSplitRef.current === introSplit) {
+                                introSplitRef.current = null;
+                            }
+                        },
+                    });
+                    gsap.to(titleSplit.lines, {
+                        yPercent: 0,
+                        duration: 0.68,
+                        stagger: 0.03,
+                        ease: "power4.out",
+                        clearProps: "transform",
+                        onComplete: () => {
+                            titleSplit.revert();
+                            if (splitRef.current === titleSplit) {
+                                splitRef.current = null;
+                            }
+                        },
+                    });
+                    if (ctaArrowRef.current) {
+                        gsap.to(ctaArrowRef.current, {
+                            autoAlpha: 1,
+                            x: 0,
+                            duration: 0.48,
+                            delay: 0.14,
+                            ease: "power4.out",
+                            clearProps: "transform",
+                        });
+                    }
+                    if (ctaLineRef.current) {
+                        gsap.to(ctaLineRef.current, {
+                            scaleX: 1,
+                            duration: 0.7,
+                            delay: 0.06,
+                            ease: "power3.inOut",
+                        });
+                    }
+                };
+
+                if (returnImg) {
+                    returnImg.dataset.flightSource = "";
+                    const registered = registerTarget(pendingReturnId, returnImg, {
+                        onTextReveal: playReturnReveal,
+                        onArrive: (_handoff, onReady) => {
+                            playReturnReveal();
+                            delete returnImg.dataset.flightSource;
+                            requestAnimationFrame(() => onReady?.());
+                        },
+                    });
+                    if (!registered) {
+                        delete returnImg.dataset.flightSource;
+                        playReturnReveal();
+                    }
+                } else {
+                    playReturnReveal();
+                }
+
+                return () => {
+                    registerTarget(pendingReturnId, null);
+                    if (returnImg) delete returnImg.dataset.flightSource;
+                    cleanupAll();
+                };
+            }
 
             if (returning || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
                 gallery.dataset.phase = "expanded";
@@ -390,7 +519,9 @@ export default function Landing() {
 
     return (
         <section
-            className={`${styles.landing} ${isTransitioning ? styles.isLeaving : ""}`}
+            className={`${styles.landing} ${
+                isTransitioning && transitionDirection === "forward" ? styles.isLeaving : ""
+            }`}
             ref={landingRef}
         >
             {!isLoaded && <Loader onComplete={handleLoadComplete} />}
@@ -458,6 +589,7 @@ export default function Landing() {
                             <div
                                 key={item.url}
                                 className={styles.card}
+                                data-target-id={item.targetId}
                                 data-clickable={item.href ? "true" : undefined}
                                 style={{ "--stack-z": IMG.length - index } as React.CSSProperties}
                             >

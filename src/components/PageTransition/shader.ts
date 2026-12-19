@@ -1,6 +1,7 @@
 export const vertexShader = /* glsl */ `
   uniform float uProgress;
   uniform float uExitProgress;
+  uniform float uDirection;
   uniform vec4 uStartRect;
   uniform vec4 uEndRect;
 
@@ -25,7 +26,7 @@ export const vertexShader = /* glsl */ `
     // Travel begins seamlessly when targetReady locks uExitProgress.
     float travel = smoothEase((t - uExitProgress) / max(1.0 - uExitProgress, 0.001), 0.50);
     vec4 rect = mix(uStartRect, uEndRect, travel);
-    float direction = uStartRect.x > 0.0 ? -1.0 : 1.0;
+    float direction = uDirection;
 
     // Top-to-bottom staggered Y-twist (top leads, bottom trails).
     float rowT = (t - (0.5 - position.y) * TWIST_LAG) / (1.0 - TWIST_LAG);

@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { usePageTransition } from "@/components/PageTransition";
 import styles from "./style.module.scss";
 
 const NAV_LINKS = [
@@ -30,7 +31,24 @@ function formatTZ(date: Date): string {
 export default function Header() {
     const headerRef = useRef<HTMLElement>(null);
     const pathname = usePathname();
+    const { startReverseTransition } = usePageTransition();
     const [timeLabel, setTimeLabel] = useState("");
+
+    const handleHomeClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+        if (
+            !pathname.startsWith("/case-study") ||
+            e.metaKey ||
+            e.ctrlKey ||
+            e.shiftKey ||
+            e.altKey ||
+            e.button !== 0
+        ) {
+            return;
+        }
+        if (startReverseTransition("/")) {
+            e.preventDefault();
+        }
+    };
 
     useEffect(() => {
         const update = () => setTimeLabel(formatTZ(new Date()));
@@ -42,7 +60,7 @@ export default function Header() {
     return (
         <header className={styles.header} ref={headerRef}>
             <div className={styles.inner}>
-                <Link href="/" className={styles.logo}>
+                <Link href="/" className={styles.logo} onClick={handleHomeClick}>
                     Qoreeb
                 </Link>
 
@@ -52,9 +70,10 @@ export default function Header() {
                             pathname === href ||
                             (href === "/" && pathname.startsWith("/case-study"));
                         return (
-                            <Link 
-                                key={label} 
-                                href={href}  
+                            <Link
+                                key={label}
+                                href={href}
+                                onClick={href === "/" ? handleHomeClick : undefined}
                                 className={`${styles.navLink} ${isActive ? styles.active : ""}`}
                                 aria-current={isActive ? "page" : undefined}
                             >

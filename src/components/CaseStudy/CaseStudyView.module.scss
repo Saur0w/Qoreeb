@@ -196,6 +196,10 @@ $muted: rgba(43, 46, 48, 0.56);
   width: clamp(17rem, 25vw, 24rem);
   aspect-ratio: 1 / 1;
   overflow: hidden;
+
+  &[data-flight-source] {
+    visibility: hidden;
+  }
 }
 
 .heroImage {

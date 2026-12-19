@@ -19,7 +19,7 @@ interface CaseStudyViewProps {
 
 /** Shared case study layout, scroll choreography, and WebGL transition target. */
 export default function CaseStudyView({ project }: CaseStudyViewProps) {
-    const { registerTarget } = usePageTransition();
+    const { registerSource, registerTarget } = usePageTransition();
     const containerRef = useRef<HTMLElement>(null);
     const heroImageWrapRef = useRef<HTMLDivElement>(null);
     const heroVideoRef = useRef<HTMLVideoElement>(null);
@@ -258,6 +258,66 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                         },
                     });
 
+                if (heroWrap) {
+                    const exitSplitTargets = gsap.utils.toArray<HTMLElement>(
+                        "[data-hero-reveal], [data-reveal]",
+                        container
+                    );
+                    const playExit = () => {
+                        lenis?.stop();
+                        splits.forEach((s) => s.revert());
+                        splits.length = 0;
+
+                        const exitTargets = exitSplitTargets.filter((el) => {
+                            const r = el.getBoundingClientRect();
+                            return r.bottom > 0 && r.top < window.innerHeight;
+                        });
+                        if (exitTargets.length > 0) {
+                            const exitSplit = SplitText.create(exitTargets, {
+                                type: "lines",
+                                mask: "lines",
+                            });
+                            splits.push(exitSplit);
+                            gsap.to(exitSplit.lines, {
+                                yPercent: -115,
+                                duration: 0.22,
+                                stagger: { amount: 0.05, from: "start" },
+                                ease: "power3.in",
+                            });
+                        }
+                        if (heroLinks.length > 0) {
+                            gsap.to(heroLinks, {
+                                yPercent: -115,
+                                duration: 0.22,
+                                stagger: { amount: 0.04, from: "start" },
+                                ease: "power3.in",
+                            });
+                        }
+                        if (liveArrow) {
+                            gsap.to(liveArrow, {
+                                x: 6,
+                                autoAlpha: 0,
+                                duration: 0.2,
+                                ease: "power3.in",
+                            });
+                        }
+                        if (liveLine) {
+                            gsap.to(liveLine, {
+                                scaleX: 0,
+                                duration: 0.22,
+                                ease: "power3.inOut",
+                            });
+                        }
+                    };
+
+                    registerSource(project.id, {
+                        el: heroWrap,
+                        video: heroVideoRef.current,
+                        imageSrc: project.heroImage.src,
+                        onExit: playExit,
+                    });
+                }
+
                 if (arriving) {
                     lenis?.stop();
                     gsap.set(heroWrap, { autoAlpha: 0 });
@@ -289,6 +349,7 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
 
             return () => {
                 videoSyncAbort.abort();
+                registerSource(project.id, null);
                 registerTarget(project.id, null);
                 scrollTriggers.forEach((t) => t.kill());
                 splits.forEach((s) => s.revert());

@@ -15,11 +15,20 @@ import * as THREE from "three";
 import { vertexShader, fragmentShader } from "./shader";
 import styles from "./style.module.scss";
 
+export type TransitionDirection = "forward" | "reverse";
+
 export interface TransitionPayload {
     image: HTMLImageElement;
     href: string;
     targetId: string;
     backVideoSrc?: string;
+}
+
+export interface SourceRegistration {
+    el: HTMLElement | null;
+    video?: HTMLVideoElement | null;
+    imageSrc: string;
+    onExit?: () => void;
 }
 
 export interface TransitionHandoff {
@@ -31,10 +40,21 @@ interface TargetCallbacks {
     onArrive: (handoff?: TransitionHandoff, onReady?: () => void) => void;
 }
 
-interface ActiveJob {
+interface RegisteredSource {
     targetId: string;
+    el: HTMLElement;
+    video: HTMLVideoElement | null;
     image: HTMLImageElement;
+    onExit?: () => void;
+}
+
+interface ActiveJob {
+    direction: TransitionDirection;
+    targetId: string;
+    sourceEl: HTMLElement;
+    targetEl?: HTMLElement;
     texture: THREE.Texture | null;
+    backTexture: THREE.Texture | null;
     video: HTMLVideoElement | null;
     videoTexture: THREE.VideoTexture | null;
     cleanupVideoListeners?: () => void;
@@ -44,6 +64,8 @@ interface ActiveJob {
     navigated: boolean;
     targetReady: boolean;
     revealed: boolean;
+    holdStart: number;
+    holdCeiling: number;
     tween?: gsap.core.Tween;
     delayedNavigate?: gsap.core.Tween;
     timeout?: number;
@@ -52,8 +74,12 @@ interface ActiveJob {
 
 interface PageTransitionContextValue {
     isTransitioning: boolean;
+    transitionDirection: TransitionDirection | null;
     preloadVideo: (src: string) => void;
     startTransition: (payload: TransitionPayload) => void;
+    registerSource: (targetId: string, source: SourceRegistration | null) => void;
+    startReverseTransition: (href?: string) => boolean;
+    hasPendingReturn: () => string | null;
     registerTarget: (
         targetId: string,
         el: HTMLElement | null,
@@ -63,8 +89,12 @@ interface PageTransitionContextValue {
 
 const PageTransitionContext = createContext<PageTransitionContextValue>({
     isTransitioning: false,
-    preloadVideo: () => { },
-    startTransition: () => { },
+    transitionDirection: null,
+    preloadVideo: () => {},
+    startTransition: () => {},
+    registerSource: () => {},
+    startReverseTransition: () => false,
+    hasPendingReturn: () => null,
     registerTarget: () => false,
 });
 
@@ -107,6 +137,7 @@ function createStage(canvas: HTMLCanvasElement) {
     const uniforms = {
         uProgress: { value: 0 },
         uExitProgress: { value: HOLD_SOFT_START },
+        uDirection: { value: 1 },
         uStartRect: { value: new THREE.Vector4() },
         uEndRect: { value: new THREE.Vector4() },
         uTexture: { value: null as THREE.Texture | null },
@@ -183,14 +214,39 @@ function releaseVideoElement(video: HTMLVideoElement) {
     video.load();
 }
 
+function captureToTexture(
+    canvas: HTMLCanvasElement,
+    source: HTMLImageElement | HTMLVideoElement,
+    sourceWidth: number,
+    sourceHeight: number,
+    maxEdge: number
+) {
+    const scale = Math.min(1, maxEdge / Math.max(sourceWidth, sourceHeight));
+    canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+    canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+    const context = canvas.getContext("2d", { alpha: true });
+    if (!context) throw new Error("Cannot capture transition texture");
+    context.drawImage(source, 0, 0, canvas.width, canvas.height);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.generateMipmaps = false;
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    return { texture, width: canvas.width, height: canvas.height };
+}
+
 export function PageTransitionProvider({ children }: { children: ReactNode }) {
     const router = useRouter();
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const captureCanvasRef = useRef<HTMLCanvasElement | null>(null);
+    const backCaptureCanvasRef = useRef<HTMLCanvasElement | null>(null);
     const stageRef = useRef<ReturnType<typeof createStage> | null>(null);
     const jobRef = useRef<ActiveJob | null>(null);
+    const activeSourceRef = useRef<RegisteredSource | null>(null);
     const videoCacheRef = useRef(new Map<string, HTMLVideoElement>());
-    const [isActive, setIsActive] = useState(false);
+    const [transitionDirection, setTransitionDirection] =
+        useState<TransitionDirection | null>(null);
 
     const getOrCreateVideo = useCallback((src: string) => {
         const cache = videoCacheRef.current;
@@ -253,6 +309,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
         job.cleanupVideoListeners?.();
         job.video?.pause();
         job.videoTexture?.dispose();
+        job.backTexture?.dispose();
         job.texture?.dispose();
         if (stageRef.current) {
             stageRef.current.uniforms.uTexture.value = null;
@@ -263,9 +320,14 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
             captureCanvasRef.current.width = 0;
             captureCanvasRef.current.height = 0;
         }
-        delete job.image.dataset.flightSource;
+        if (backCaptureCanvasRef.current) {
+            backCaptureCanvasRef.current.width = 0;
+            backCaptureCanvasRef.current.height = 0;
+        }
+        delete job.sourceEl.dataset.flightSource;
+        if (job.targetEl) delete job.targetEl.dataset.flightSource;
         jobRef.current = null;
-        setIsActive(false);
+        setTransitionDirection(null);
     }, []);
 
     const finishArrival = useCallback(
@@ -304,6 +366,219 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
         [clearJob]
     );
 
+    const attachTicker = useCallback(
+        (job: ActiveJob, navigate: () => void) => {
+            const stage = stageRef.current;
+            if (!stage) return;
+            const { uniforms } = stage;
+
+            const tick: gsap.TickerCallback = (_time, deltaMs) => {
+                if (jobRef.current !== job) {
+                    gsap.ticker.remove(tick);
+                    return;
+                }
+
+                let dt = Math.min(Math.max(deltaMs, 0) / 1000, 0.05);
+
+                if (!job.navigated && job.elapsed + dt >= EXIT_DURATION) {
+                    job.navigated = true;
+                    navigate();
+                }
+
+                if (!job.targetReady) {
+                    const currentProgress = job.elapsed / FLIGHT_DURATION;
+                    if (currentProgress >= job.holdStart) {
+                        const headroom = Math.max(0, job.holdCeiling - currentProgress);
+                        const damping = headroom / (job.holdCeiling - job.holdStart);
+                        dt *= damping * damping;
+                    }
+                }
+
+                job.elapsed += dt;
+                const clamped = Math.min(job.elapsed / FLIGHT_DURATION, 1);
+
+                if (!job.targetReady) {
+                    uniforms.uExitProgress.value = clamped;
+                }
+
+                uniforms.uProgress.value = clamped;
+                stage.render();
+
+                if (!job.revealed && job.targetReady && clamped >= 0.62) {
+                    job.revealed = true;
+                    job.callbacks?.onTextReveal?.();
+                }
+
+                if (clamped >= 1) {
+                    gsap.ticker.remove(tick);
+                    job.tick = undefined;
+                    finishArrival(job);
+                }
+            };
+
+            job.tick = tick;
+            gsap.ticker.add(tick);
+        },
+        [finishArrival]
+    );
+
+    const registerSource = useCallback((targetId: string, source: SourceRegistration | null) => {
+        if (!source || !source.el) {
+            if (activeSourceRef.current?.targetId === targetId) {
+                activeSourceRef.current = null;
+            }
+            return;
+        }
+        const image = new Image();
+        image.src = source.imageSrc;
+        activeSourceRef.current = {
+            targetId,
+            el: source.el,
+            video: source.video ?? null,
+            image,
+            onExit: source.onExit,
+        };
+    }, []);
+
+    const hasPendingReturn = useCallback(() => {
+        const job = jobRef.current;
+        return job && job.direction === "reverse" ? job.targetId : null;
+    }, []);
+
+    const startReverseTransition = useCallback(
+        (href = "/", skipExit = false) => {
+            if (jobRef.current) return false;
+            if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                return false;
+            }
+
+            const source = activeSourceRef.current;
+            if (!source) return false;
+
+            const rect = source.el.getBoundingClientRect();
+            const inViewport =
+                rect.width > 0 &&
+                rect.height > 0 &&
+                rect.bottom > 0 &&
+                rect.top < window.innerHeight;
+            if (!inViewport) return false;
+
+            const hasVideoFrame =
+                source.video &&
+                source.video.readyState >= 2 &&
+                source.video.videoWidth > 0 &&
+                source.video.videoHeight > 0;
+            const hasImageFrame = source.image.complete && source.image.naturalWidth > 0;
+            if (!hasVideoFrame && !hasImageFrame) return false;
+
+            const job: ActiveJob = {
+                direction: "reverse",
+                targetId: source.targetId,
+                sourceEl: source.el,
+                texture: null,
+                backTexture: null,
+                video: null,
+                videoTexture: null,
+                elapsed: 0,
+                navigated: skipExit,
+                targetReady: false,
+                revealed: false,
+                holdStart: skipExit ? 0.1 : HOLD_SOFT_START,
+                holdCeiling: skipExit ? 0.24 : HOLD_CEILING,
+            };
+            jobRef.current = job;
+
+            const navigate = () => {
+                if (skipExit) return;
+                router.push(href);
+                job.timeout = window.setTimeout(clearJob, 4000);
+            };
+            if (skipExit) {
+                job.timeout = window.setTimeout(clearJob, 4000);
+            }
+
+            try {
+                if (!canvasRef.current) {
+                    clearJob();
+                    return false;
+                }
+                const stage = (stageRef.current ??= createStage(canvasRef.current));
+                const { uniforms } = stage;
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                const maxEdge = Math.max(
+                    MIN_FRONT_TEX_EDGE,
+                    Math.min(
+                        MAX_FRONT_TEX_EDGE,
+                        Math.ceil(
+                            Math.max(
+                                rect.width,
+                                rect.height,
+                                Math.min(window.innerWidth, window.innerHeight)
+                            ) * dpr
+                        )
+                    )
+                );
+
+                const frontCanvas = (captureCanvasRef.current ??=
+                    document.createElement("canvas"));
+                const front = hasVideoFrame
+                    ? captureToTexture(
+                          frontCanvas,
+                          source.video!,
+                          source.video!.videoWidth,
+                          source.video!.videoHeight,
+                          maxEdge
+                      )
+                    : captureToTexture(
+                          frontCanvas,
+                          source.image,
+                          source.image.naturalWidth,
+                          source.image.naturalHeight,
+                          maxEdge
+                      );
+                job.texture = front.texture;
+
+                let back = front;
+                if (hasImageFrame && hasVideoFrame) {
+                    const backCanvas = (backCaptureCanvasRef.current ??=
+                        document.createElement("canvas"));
+                    back = captureToTexture(
+                        backCanvas,
+                        source.image,
+                        source.image.naturalWidth,
+                        source.image.naturalHeight,
+                        maxEdge
+                    );
+                    job.backTexture = back.texture;
+                }
+
+                uniforms.uTexture.value = front.texture;
+                uniforms.uImageSize.value.set(front.width, front.height);
+                uniforms.uBackTexture.value = back.texture;
+                uniforms.uBackSize.value.set(back.width, back.height);
+                uniforms.uBackIsVideo.value = 0;
+                uniforms.uDirection.value = -1;
+                uniforms.uStartRect.value.copy(centeredRect(rect));
+                uniforms.uEndRect.value.copy(uniforms.uStartRect.value);
+                uniforms.uProgress.value = 0;
+                uniforms.uExitProgress.value = job.holdStart;
+                uniforms.uOpacity.value = 1;
+
+                stage.render();
+                source.el.dataset.flightSource = "";
+                if (!skipExit) source.onExit?.();
+
+                attachTicker(job, navigate);
+                setTransitionDirection("reverse");
+                return true;
+            } catch {
+                clearJob();
+                return false;
+            }
+        },
+        [attachTicker, clearJob, router]
+    );
+
     const startTransition = useCallback(
         ({ image, href, targetId, backVideoSrc }: TransitionPayload) => {
             if (jobRef.current) return;
@@ -313,15 +588,19 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
             }
 
             const job: ActiveJob = {
-                image,
+                direction: "forward",
+                sourceEl: image,
                 targetId,
                 texture: null,
+                backTexture: null,
                 video: null,
                 videoTexture: null,
                 elapsed: 0,
                 navigated: false,
                 targetReady: false,
                 revealed: false,
+                holdStart: HOLD_SOFT_START,
+                holdCeiling: HOLD_CEILING,
             };
             jobRef.current = job;
 
@@ -338,47 +617,43 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                     const rect = image.getBoundingClientRect();
                     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-                    // Size scratch canvas to actual viewport/card needs to cut upload time & VRAM.
                     const targetMaxEdge = Math.max(
                         MIN_FRONT_TEX_EDGE,
                         Math.min(
                             MAX_FRONT_TEX_EDGE,
                             Math.ceil(
-                                Math.max(rect.width, rect.height, Math.min(window.innerWidth, window.innerHeight)) *
-                                dpr
+                                Math.max(
+                                    rect.width,
+                                    rect.height,
+                                    Math.min(window.innerWidth, window.innerHeight)
+                                ) * dpr
                             )
                         )
                     );
-                    const frame = (captureCanvasRef.current ??= document.createElement("canvas"));
-                    const scale = Math.min(
-                        1,
-                        targetMaxEdge / Math.max(image.naturalWidth, image.naturalHeight)
+                    const frame = (captureCanvasRef.current ??=
+                        document.createElement("canvas"));
+                    const front = captureToTexture(
+                        frame,
+                        image,
+                        image.naturalWidth,
+                        image.naturalHeight,
+                        targetMaxEdge
                     );
-                    frame.width = Math.max(1, Math.round(image.naturalWidth * scale));
-                    frame.height = Math.max(1, Math.round(image.naturalHeight * scale));
+                    job.texture = front.texture;
 
-                    const context = frame.getContext("2d", { alpha: true });
-                    if (!context) throw new Error("Cannot capture the gallery image");
-                    context.drawImage(image, 0, 0, frame.width, frame.height);
-
-                    const texture = new THREE.CanvasTexture(frame);
-                    texture.colorSpace = THREE.SRGBColorSpace;
-                    texture.generateMipmaps = false;
-                    texture.minFilter = THREE.LinearFilter;
-                    texture.magFilter = THREE.LinearFilter;
-                    job.texture = texture;
-
-                    uniforms.uTexture.value = texture;
-                    uniforms.uImageSize.value.set(frame.width, frame.height);
-                    uniforms.uStartRect.value.copy(centeredRect(rect));
-                    uniforms.uEndRect.value.copy(uniforms.uStartRect.value);
+                    const startVec = centeredRect(rect);
+                    uniforms.uTexture.value = front.texture;
+                    uniforms.uImageSize.value.set(front.width, front.height);
+                    uniforms.uStartRect.value.copy(startVec);
+                    uniforms.uEndRect.value.copy(startVec);
+                    uniforms.uDirection.value = startVec.x > 0 ? -1 : 1;
                     uniforms.uProgress.value = 0;
                     uniforms.uExitProgress.value = HOLD_SOFT_START;
                     uniforms.uOpacity.value = 1;
 
                     // Fallback to the front image on the back face until a video frame is ready.
-                    uniforms.uBackTexture.value = texture;
-                    uniforms.uBackSize.value.set(frame.width, frame.height);
+                    uniforms.uBackTexture.value = front.texture;
+                    uniforms.uBackSize.value.set(front.width, front.height);
                     uniforms.uBackIsVideo.value = 0;
 
                     if (backVideoSrc) {
@@ -431,59 +706,9 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
 
                     stage.render();
                     image.dataset.flightSource = "";
-
-                    const tick: gsap.TickerCallback = (_time, deltaMs) => {
-                        if (jobRef.current !== job) {
-                            gsap.ticker.remove(tick);
-                            return;
-                        }
-
-                        let dt = Math.min(Math.max(deltaMs, 0) / 1000, 0.05);
-
-                        if (!job.navigated && job.elapsed + dt >= EXIT_DURATION) {
-                            job.navigated = true;
-                            navigate();
-                        }
-
-                        // Soft asymptotic time-dilation if the next route hasn't mounted yet,
-                        // keeping lift/tilt alive without ever hitting a hard pause wall.
-                        if (!job.targetReady) {
-                            const currentProgress = job.elapsed / FLIGHT_DURATION;
-                            if (currentProgress >= HOLD_SOFT_START) {
-                                const headroom = Math.max(0, HOLD_CEILING - currentProgress);
-                                const damping = headroom / (HOLD_CEILING - HOLD_SOFT_START);
-                                dt *= damping * damping;
-                            }
-                        }
-
-                        job.elapsed += dt;
-                        const clamped = Math.min(job.elapsed / FLIGHT_DURATION, 1);
-
-                        // Keep travel pinned at 0 until targetReady locks uEndRect & uExitProgress.
-                        if (!job.targetReady) {
-                            uniforms.uExitProgress.value = clamped;
-                        }
-
-                        uniforms.uProgress.value = clamped;
-                        stage.render();
-
-                        if (!job.revealed && job.targetReady && clamped >= 0.62) {
-                            job.revealed = true;
-                            job.callbacks?.onTextReveal?.();
-                        }
-
-                        if (clamped >= 1) {
-                            gsap.ticker.remove(tick);
-                            job.tick = undefined;
-                            finishArrival(job);
-                        }
-                    };
-
-                    job.tick = tick;
-                    gsap.ticker.add(tick);
+                    attachTicker(job, navigate);
                 }
             } catch {
-                // The landing page can still fade out when WebGL is unavailable.
                 job.cleanupVideoListeners?.();
                 job.video?.pause();
                 job.videoTexture?.dispose();
@@ -495,9 +720,9 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
             if (!job.tick) {
                 job.delayedNavigate = gsap.delayedCall(EXIT_DURATION, navigate);
             }
-            setIsActive(true);
+            setTransitionDirection("forward");
         },
-        [clearJob, finishArrival, getOrCreateVideo, router]
+        [attachTicker, clearJob, getOrCreateVideo, router]
     );
 
     const registerTarget = useCallback(
@@ -516,6 +741,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                 return false;
             }
 
+            job.targetEl = el;
             job.callbacks = callbacks;
             // Wait one frame for route layout & scroll restoration before locking destination rect.
             job.frame = requestAnimationFrame(() => {
@@ -525,7 +751,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                 // Lock travel start to the current progress so travel begins at 0.0 with zero pop.
                 stage.uniforms.uExitProgress.value = Math.min(
                     stage.uniforms.uProgress.value,
-                    HOLD_CEILING
+                    job.holdCeiling
                 );
                 job.targetReady = true;
             });
@@ -563,6 +789,15 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
             stageRef.current?.resize();
             if (jobRef.current?.texture) stageRef.current?.render();
         };
+        const handlePopState = () => {
+            if (jobRef.current) {
+                clearJob();
+                return;
+            }
+            if (window.location.pathname === "/" && activeSourceRef.current) {
+                startReverseTransition("/", true);
+            }
+        };
         const handleContextLost = (e: Event) => {
             e.preventDefault();
             clearJob();
@@ -571,7 +806,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
         };
 
         window.addEventListener("resize", handleResize);
-        window.addEventListener("popstate", clearJob);
+        window.addEventListener("popstate", handlePopState);
         canvas?.addEventListener("webglcontextlost", handleContextLost);
 
         return () => {
@@ -580,7 +815,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
             }
             if (timeoutId !== undefined) win.clearTimeout(timeoutId);
             window.removeEventListener("resize", handleResize);
-            window.removeEventListener("popstate", clearJob);
+            window.removeEventListener("popstate", handlePopState);
             canvas?.removeEventListener("webglcontextlost", handleContextLost);
             clearJob();
             videoCache.forEach(releaseVideoElement);
@@ -588,15 +823,22 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
             stageRef.current?.dispose();
             stageRef.current = null;
             captureCanvasRef.current = null;
+            backCaptureCanvasRef.current = null;
         };
-    }, [clearJob]);
+    }, [clearJob, startReverseTransition]);
+
+    const isActive = transitionDirection !== null;
 
     return (
         <PageTransitionContext.Provider
             value={{
                 isTransitioning: isActive,
+                transitionDirection,
                 preloadVideo,
                 startTransition,
+                registerSource,
+                startReverseTransition,
+                hasPendingReturn,
                 registerTarget,
             }}
         >

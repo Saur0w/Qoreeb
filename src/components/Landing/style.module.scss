@@ -212,6 +212,10 @@
   clip-path: inset(100% 0% 0% 0%);
   background-color: rgba(20, 20, 19, 0.12);
   will-change: clip-path;
+
+  &:has([data-flight-source]) {
+    visibility: hidden;
+  }
 }
 
 .image {
@@ -230,10 +234,6 @@
 
   .cardInner {
     animation: galleryExit 260ms cubic-bezier(0.32, 0, 0.67, 0) both;
-  }
-
-  .cardInner:has([data-flight-source]) {
-    visibility: hidden;
   }
 }
 
