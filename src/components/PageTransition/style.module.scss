@@ -5,6 +5,8 @@
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
+  contain: strict;
+  isolation: isolate;
 }
 
 .active {
@@ -12,6 +14,7 @@
   visibility: visible;
   pointer-events: auto;
   touch-action: none;
+  will-change: opacity;
 }
 
 .canvas {

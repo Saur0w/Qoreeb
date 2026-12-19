@@ -27,6 +27,7 @@ export interface TransitionHandoff {
 }
 
 interface TargetCallbacks {
+    onTextReveal?: () => void;
     onArrive: (handoff?: TransitionHandoff, onReady?: () => void) => void;
 }
 
@@ -42,6 +43,7 @@ interface ActiveJob {
     elapsed: number;
     navigated: boolean;
     targetReady: boolean;
+    revealed: boolean;
     tween?: gsap.core.Tween;
     delayedNavigate?: gsap.core.Tween;
     timeout?: number;
@@ -70,10 +72,13 @@ export function usePageTransition() {
     return useContext(PageTransitionContext);
 }
 
-const EXIT_DURATION = 0.12;
-const FLIGHT_DURATION = 1.12;
-const TRAVEL_START = 0.14;
+const EXIT_DURATION = 0.3;
+const FLIGHT_DURATION = 1.28;
+const HOLD_SOFT_START = 0.25;
+const HOLD_CEILING = 0.34;
 const MAX_FRONT_TEX_EDGE = 1600;
+const MIN_FRONT_TEX_EDGE = 512;
+const MAX_CACHED_VIDEOS = 4;
 
 function centeredRect(rect: DOMRect) {
     return new THREE.Vector4(
@@ -85,14 +90,23 @@ function centeredRect(rect: DOMRect) {
 }
 
 function createStage(canvas: HTMLCanvasElement) {
-    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+    const renderer = new THREE.WebGLRenderer({
+        canvas,
+        alpha: true,
+        antialias: true,
+        depth: true,
+        stencil: false,
+        powerPreference: "high-performance",
+    });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(45);
-    // Vertex deformation is strictly affine in X, so 1 horizontal segment is mathematically exact.
-    const geometry = new THREE.PlaneGeometry(1, 1, 1, 64);
+    // 16x96 prevents diagonal non-planar quad faceting at peak helical twist.
+    const geometry = new THREE.PlaneGeometry(1, 1, 16, 96);
     const uniforms = {
         uProgress: { value: 0 },
-        uExitProgress: { value: TRAVEL_START },
+        uExitProgress: { value: HOLD_SOFT_START },
         uStartRect: { value: new THREE.Vector4() },
         uEndRect: { value: new THREE.Vector4() },
         uTexture: { value: null as THREE.Texture | null },
@@ -102,6 +116,7 @@ function createStage(canvas: HTMLCanvasElement) {
         uBackIsVideo: { value: 0 },
         uOpacity: { value: 1 },
     };
+
     const material = new THREE.ShaderMaterial({
         vertexShader,
         fragmentShader,
@@ -110,6 +125,7 @@ function createStage(canvas: HTMLCanvasElement) {
         transparent: true,
     });
     material.forceSinglePass = true;
+
     const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false;
     scene.add(mesh);
@@ -121,6 +137,7 @@ function createStage(canvas: HTMLCanvasElement) {
         renderer.setSize(width, height, false);
         camera.aspect = width / height;
         camera.position.z = height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+        camera.near = Math.max(1, camera.position.z * 0.05);
         camera.far = camera.position.z * 4;
         camera.updateProjectionMatrix();
     };
@@ -160,23 +177,48 @@ function createVideoElement(src: string) {
     return video;
 }
 
+function releaseVideoElement(video: HTMLVideoElement) {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+}
+
 export function PageTransitionProvider({ children }: { children: ReactNode }) {
     const router = useRouter();
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const captureCanvasRef = useRef<HTMLCanvasElement | null>(null);
     const stageRef = useRef<ReturnType<typeof createStage> | null>(null);
     const jobRef = useRef<ActiveJob | null>(null);
-    const videoCacheRef = useRef<Map<string, HTMLVideoElement>>(new Map());
+    const videoCacheRef = useRef(new Map<string, HTMLVideoElement>());
     const [isActive, setIsActive] = useState(false);
 
     const getOrCreateVideo = useCallback((src: string) => {
-        const existing = videoCacheRef.current.get(src);
-        if (existing) return existing;
+        const cache = videoCacheRef.current;
+        const existing = cache.get(src);
+        if (existing) {
+            // Refresh LRU order
+            cache.delete(src);
+            cache.set(src, existing);
+            return existing;
+        }
+
+        // Evict oldest inactive video when cache exceeds cap
+        if (cache.size >= MAX_CACHED_VIDEOS) {
+            for (const [key, cachedVideo] of cache) {
+                if (cachedVideo !== jobRef.current?.video) {
+                    releaseVideoElement(cachedVideo);
+                    cache.delete(key);
+                    break;
+                }
+            }
+        }
+
         const video = createVideoElement(src);
-        videoCacheRef.current.set(src, video);
+        cache.set(src, video);
+
         // Decode the first keyframe silently ahead of click so VideoTexture renders immediately.
         const warmFrame = () => {
-            if (!videoCacheRef.current.has(src) || jobRef.current?.video === video) {
+            if (!cache.has(src) || jobRef.current?.video === video) {
                 return;
             }
             void video
@@ -245,7 +287,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                 job.tween?.kill();
                 job.tween = gsap.to(stage.uniforms.uOpacity, {
                     value: 0,
-                    duration: 0.06,
+                    duration: 0.08,
                     ease: "power2.out",
                     onUpdate: stage.render,
                     onComplete: clearJob,
@@ -279,8 +321,10 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                 elapsed: 0,
                 navigated: false,
                 targetReady: false,
+                revealed: false,
             };
             jobRef.current = job;
+
             const navigate = () => {
                 router.push(href);
                 // Release the overlay even if the destination fails to mount.
@@ -289,28 +333,49 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
 
             try {
                 if (canvasRef.current && image.naturalWidth) {
-                    const stage = stageRef.current ??= createStage(canvasRef.current);
+                    const stage = (stageRef.current ??= createStage(canvasRef.current));
                     const { uniforms } = stage;
-                    // Reuse one capped scratch canvas to avoid srcset upload mismatches and 4K VRAM spikes.
+                    const rect = image.getBoundingClientRect();
+                    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+                    // Size scratch canvas to actual viewport/card needs to cut upload time & VRAM.
+                    const targetMaxEdge = Math.max(
+                        MIN_FRONT_TEX_EDGE,
+                        Math.min(
+                            MAX_FRONT_TEX_EDGE,
+                            Math.ceil(
+                                Math.max(rect.width, rect.height, Math.min(window.innerWidth, window.innerHeight)) *
+                                    dpr
+                            )
+                        )
+                    );
                     const frame = (captureCanvasRef.current ??= document.createElement("canvas"));
                     const scale = Math.min(
                         1,
-                        MAX_FRONT_TEX_EDGE / Math.max(image.naturalWidth, image.naturalHeight)
+                        targetMaxEdge / Math.max(image.naturalWidth, image.naturalHeight)
                     );
                     frame.width = Math.max(1, Math.round(image.naturalWidth * scale));
                     frame.height = Math.max(1, Math.round(image.naturalHeight * scale));
-                    const context = frame.getContext("2d");
+
+                    const context = frame.getContext("2d", { alpha: true });
                     if (!context) throw new Error("Cannot capture the gallery image");
                     context.drawImage(image, 0, 0, frame.width, frame.height);
+
                     const texture = new THREE.CanvasTexture(frame);
-                    job.texture = texture;
                     texture.colorSpace = THREE.SRGBColorSpace;
+                    texture.generateMipmaps = false;
+                    texture.minFilter = THREE.LinearFilter;
+                    texture.magFilter = THREE.LinearFilter;
+                    job.texture = texture;
+
                     uniforms.uTexture.value = texture;
                     uniforms.uImageSize.value.set(frame.width, frame.height);
-                    uniforms.uStartRect.value.copy(centeredRect(image.getBoundingClientRect()));
+                    uniforms.uStartRect.value.copy(centeredRect(rect));
                     uniforms.uEndRect.value.copy(uniforms.uStartRect.value);
                     uniforms.uProgress.value = 0;
+                    uniforms.uExitProgress.value = HOLD_SOFT_START;
                     uniforms.uOpacity.value = 1;
+
                     // Fallback to the front image on the back face until a video frame is ready.
                     uniforms.uBackTexture.value = texture;
                     uniforms.uBackSize.value.set(frame.width, frame.height);
@@ -336,15 +401,13 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                             if (!job.videoTexture) {
                                 const videoTexture = new THREE.VideoTexture(video);
                                 videoTexture.colorSpace = THREE.SRGBColorSpace;
+                                videoTexture.generateMipmaps = false;
                                 videoTexture.minFilter = THREE.LinearFilter;
                                 videoTexture.magFilter = THREE.LinearFilter;
                                 job.videoTexture = videoTexture;
                             }
                             uniforms.uBackTexture.value = job.videoTexture;
-                            uniforms.uBackSize.value.set(
-                                video.videoWidth,
-                                video.videoHeight
-                            );
+                            uniforms.uBackSize.value.set(video.videoWidth, video.videoHeight);
                             uniforms.uBackIsVideo.value = 1;
                             job.cleanupVideoListeners?.();
                             job.cleanupVideoListeners = undefined;
@@ -369,30 +432,45 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                     stage.render();
                     image.dataset.flightSource = "";
 
-                    // Single continuous flight loop avoids a pause between exit and target mount.
                     const tick: gsap.TickerCallback = (_time, deltaMs) => {
                         if (jobRef.current !== job) {
                             gsap.ticker.remove(tick);
                             return;
                         }
 
-                        const dt = Math.min(Math.max(deltaMs, 0) / 1000, 0.05);
-                        job.elapsed += dt;
+                        let dt = Math.min(Math.max(deltaMs, 0) / 1000, 0.05);
 
-                        if (!job.navigated && job.elapsed >= EXIT_DURATION) {
+                        if (!job.navigated && job.elapsed + dt >= EXIT_DURATION) {
                             job.navigated = true;
                             navigate();
                         }
 
-                        let progress = job.elapsed / FLIGHT_DURATION;
-                        if (!job.targetReady && progress > TRAVEL_START) {
-                            progress = TRAVEL_START;
-                            job.elapsed = TRAVEL_START * FLIGHT_DURATION;
+                        // Soft asymptotic time-dilation if the next route hasn't mounted yet,
+                        // keeping lift/tilt alive without ever hitting a hard pause wall.
+                        if (!job.targetReady) {
+                            const currentProgress = job.elapsed / FLIGHT_DURATION;
+                            if (currentProgress >= HOLD_SOFT_START) {
+                                const headroom = Math.max(0, HOLD_CEILING - currentProgress);
+                                const damping = headroom / (HOLD_CEILING - HOLD_SOFT_START);
+                                dt *= damping * damping;
+                            }
                         }
 
-                        const clamped = Math.min(progress, 1);
+                        job.elapsed += dt;
+                        const clamped = Math.min(job.elapsed / FLIGHT_DURATION, 1);
+
+                        // Keep travel pinned at 0 until targetReady locks uEndRect & uExitProgress.
+                        if (!job.targetReady) {
+                            uniforms.uExitProgress.value = clamped;
+                        }
+
                         uniforms.uProgress.value = clamped;
                         stage.render();
+
+                        if (!job.revealed && job.targetReady && clamped >= 0.62) {
+                            job.revealed = true;
+                            job.callbacks?.onTextReveal?.();
+                        }
 
                         if (clamped >= 1) {
                             gsap.ticker.remove(tick);
@@ -413,6 +491,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                 job.texture?.dispose();
                 job.texture = null;
             }
+
             if (!job.tick) {
                 job.delayedNavigate = gsap.delayedCall(EXIT_DURATION, navigate);
             }
@@ -438,11 +517,16 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
             }
 
             job.callbacks = callbacks;
-            // Wait for route layout and scroll restoration before measuring the hero.
+            // Wait one frame for route layout & scroll restoration before locking destination rect.
             job.frame = requestAnimationFrame(() => {
                 if (jobRef.current !== job) return;
                 window.clearTimeout(job.timeout);
                 stage.uniforms.uEndRect.value.copy(centeredRect(el.getBoundingClientRect()));
+                // Lock travel start to the current progress so travel begins at 0.0 with zero pop.
+                stage.uniforms.uExitProgress.value = Math.min(
+                    stage.uniforms.uProgress.value,
+                    HOLD_CEILING
+                );
                 job.targetReady = true;
             });
             return true;
@@ -457,7 +541,6 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
         let idleId: number | undefined;
         let timeoutId: number | undefined;
 
-        // Compile WebGL stage while idle so the first card click has zero shader-compile stutter.
         const warmStage = () => {
             if (reducedMotion || !canvas || stageRef.current) return;
             try {
@@ -486,9 +569,11 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
             stageRef.current?.dispose();
             stageRef.current = null;
         };
+
         window.addEventListener("resize", handleResize);
         window.addEventListener("popstate", clearJob);
         canvas?.addEventListener("webglcontextlost", handleContextLost);
+
         return () => {
             if (idleId !== undefined && typeof win.cancelIdleCallback === "function") {
                 win.cancelIdleCallback(idleId);
@@ -498,11 +583,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
             window.removeEventListener("popstate", clearJob);
             canvas?.removeEventListener("webglcontextlost", handleContextLost);
             clearJob();
-            videoCache.forEach((video) => {
-                video.pause();
-                video.removeAttribute("src");
-                video.load();
-            });
+            videoCache.forEach(releaseVideoElement);
             videoCache.clear();
             stageRef.current?.dispose();
             stageRef.current = null;

@@ -223,23 +223,13 @@
 .isLeaving {
   pointer-events: none;
 
-  .introCopy,
-  .cta,
-  .cardTitle {
-    animation: textExit 140ms cubic-bezier(0.4, 0, 1, 1) both;
-  }
-
-  .cta {
-    animation-delay: 15ms;
-  }
-
   .ctaLine {
     scale: 0 1;
-    transition: scale 130ms cubic-bezier(0.4, 0, 1, 1);
+    transition: scale 220ms cubic-bezier(0.76, 0, 0.24, 1);
   }
 
   .cardInner {
-    animation: galleryExit 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: galleryExit 260ms cubic-bezier(0.32, 0, 0.67, 0) both;
   }
 
   .cardInner:has([data-flight-source]) {
@@ -247,15 +237,11 @@
   }
 }
 
-@keyframes textExit {
+@keyframes galleryExit {
   to {
     opacity: 0;
-    translate: 0 -0.5em;
+    scale: 0.985;
   }
-}
-
-@keyframes galleryExit {
-  to { opacity: 0; }
 }
 
 @media (max-width: 768px) {

@@ -3,6 +3,7 @@
 import styles from "./CaseStudyView.module.scss";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
+import { SplitText } from "gsap/SplitText";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 import Image from "next/image";
@@ -10,7 +11,7 @@ import { useRef, useState } from "react";
 import { usePageTransition } from "@/components/PageTransition";
 import type { CaseStudyProject } from "./projects";
 
-gsap.registerPlugin(ScrollTrigger, useGSAP);
+gsap.registerPlugin(SplitText, ScrollTrigger, useGSAP);
 
 interface CaseStudyViewProps {
     project: CaseStudyProject;
@@ -60,21 +61,164 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                 gsap.ticker.add(lenisTick);
             }
 
+            const splits: SplitText[] = [];
             const videoSyncAbort = new AbortController();
             const scrollTriggers: ScrollTrigger[] = [];
             const mm = gsap.matchMedia();
 
             mm.add("(prefers-reduced-motion: reduce)", () => {
+                gsap.set(
+                    container.querySelectorAll(
+                        "[data-hero-reveal], [data-hero-link], [data-reveal]"
+                    ),
+                    { autoAlpha: 1, yPercent: 0 }
+                );
+                gsap.set(`.${styles.liveArrowWrap}`, { autoAlpha: 1, x: 0 });
+                gsap.set(`.${styles.liveLine}`, { scaleX: 1 });
                 gsap.set(`.${styles.heroImageWrap}`, { autoAlpha: 1 });
             });
 
             mm.add("(prefers-reduced-motion: no-preference)", () => {
                 const heroWrap = heroImageWrapRef.current;
+                const heroTargets = gsap.utils.toArray<HTMLElement>(
+                    "[data-hero-reveal]",
+                    container
+                );
+                const heroLinks = gsap.utils.toArray<HTMLElement>(
+                    "[data-hero-link]",
+                    container
+                );
+                const liveArrow = container.querySelector<HTMLElement>(
+                    `.${styles.liveArrowWrap}`
+                );
+                const liveLine = container.querySelector<HTMLElement>(
+                    `.${styles.liveLine}`
+                );
+                const scrollBlocks = gsap.utils.toArray<HTMLElement>(
+                    "[data-scroll-block]",
+                    container
+                );
+
+                // Pre-split on mount so revealing during the mesh settle is pure GPU transform (zero reflow).
+                const preSplit = (el: HTMLElement) => {
+                    const split = SplitText.create(el, {
+                        type: "lines",
+                        mask: "lines",
+                    });
+                    splits.push(split);
+                    gsap.set(split.lines, { yPercent: 110 });
+                    gsap.set(el, { autoAlpha: 1 });
+                    return split;
+                };
+
+                const heroSplits = heroTargets.map(preSplit);
+                gsap.set(heroLinks, { autoAlpha: 1, yPercent: 110 });
+
+                const preparedBlocks = scrollBlocks.map((block) => ({
+                    block,
+                    splits: Array.from(
+                        block.querySelectorAll<HTMLElement>("[data-reveal]")
+                    ).map(preSplit),
+                }));
+
+                let heroRevealed = false;
+                const playHeroTextEntrance = (baseDelay = 0) => {
+                    if (heroRevealed) return;
+                    heroRevealed = true;
+
+                    heroSplits.forEach((split, index) => {
+                        gsap.to(split.lines, {
+                            yPercent: 0,
+                            duration: 0.72,
+                            stagger: 0.032,
+                            delay: baseDelay + index * 0.024,
+                            ease: "power4.out",
+                            clearProps: "transform",
+                            onComplete: () => {
+                                split.revert();
+                            },
+                        });
+                    });
+
+                    if (heroLinks.length > 0) {
+                        gsap.to(heroLinks, {
+                            yPercent: 0,
+                            duration: 0.68,
+                            stagger: 0.028,
+                            delay: baseDelay + 0.06,
+                            ease: "power4.out",
+                            clearProps: "transform",
+                        });
+                    }
+
+                    if (liveArrow) {
+                        gsap.fromTo(
+                            liveArrow,
+                            { autoAlpha: 0, x: -6 },
+                            {
+                                autoAlpha: 1,
+                                x: 0,
+                                duration: 0.5,
+                                delay: baseDelay + 0.16,
+                                ease: "power4.out",
+                                clearProps: "transform",
+                            }
+                        );
+                    }
+
+                    if (liveLine) {
+                        gsap.to(liveLine, {
+                            scaleX: 1,
+                            duration: 0.72,
+                            delay: baseDelay + 0.08,
+                            ease: "power3.inOut",
+                        });
+                    }
+                };
+
+                let scrollInitialized = false;
+                const initScrollReveals = () => {
+                    if (scrollInitialized) return;
+                    scrollInitialized = true;
+
+                    preparedBlocks.forEach(({ block, splits: blockSplits }) => {
+                        scrollTriggers.push(
+                            ScrollTrigger.create({
+                                trigger: block,
+                                start: "top 92%",
+                                once: true,
+                                onEnter: () => {
+                                    blockSplits.forEach((split, i) => {
+                                        gsap.to(split.lines, {
+                                            yPercent: 0,
+                                            duration: 0.74,
+                                            stagger: 0.035,
+                                            delay: i * 0.04,
+                                            ease: "power4.out",
+                                            clearProps: "transform",
+                                            onComplete: () => {
+                                                split.revert();
+                                            },
+                                        });
+                                    });
+                                },
+                            })
+                        );
+                    });
+
+                    ScrollTrigger.refresh();
+                };
 
                 const arriving =
                     heroWrap &&
                     registerTarget(project.id, heroWrap, {
+                        onTextReveal: () => {
+                            playHeroTextEntrance();
+                            initScrollReveals();
+                        },
                         onArrive: (handoff, onReady) => {
+                            playHeroTextEntrance();
+                            initScrollReveals();
                             gsap.set(heroWrap, { autoAlpha: 1 });
                             lenis?.start();
 
@@ -117,8 +261,12 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                 if (arriving) {
                     lenis?.stop();
                     gsap.set(heroWrap, { autoAlpha: 0 });
-                } else if (heroWrap) {
-                    gsap.set(heroWrap, { autoAlpha: 1 });
+                } else {
+                    if (heroWrap) {
+                        gsap.set(heroWrap, { autoAlpha: 1 });
+                    }
+                    playHeroTextEntrance(0.06);
+                    initScrollReveals();
                 }
             });
 
@@ -143,6 +291,7 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                 videoSyncAbort.abort();
                 registerTarget(project.id, null);
                 scrollTriggers.forEach((t) => t.kill());
+                splits.forEach((s) => s.revert());
                 if (lenisTick) gsap.ticker.remove(lenisTick);
                 lenis?.destroy();
                 lenisRef.current = null;
@@ -167,13 +316,17 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
         >
             <div className={styles.heroStage}>
                 <aside className={styles.sidebar} aria-label="Case study details">
-                    <h1 className={styles.title}>{project.title}</h1>
+                    <h1 className={styles.title} data-hero-reveal>
+                        {project.title}
+                    </h1>
 
                     <dl className={styles.metaGrid}>
                         {project.meta.map(({ label, lines }) => (
                             <div key={label} className={styles.metaRow}>
-                                <dt className={styles.metaLabel}>{label}</dt>
-                                <dd className={styles.metaValue}>
+                                <dt className={styles.metaLabel} data-hero-reveal>
+                                    {label}
+                                </dt>
+                                <dd className={styles.metaValue} data-hero-reveal>
                                     {lines.map((line, i) => (
                                         <span key={line}>
                                             {line}
@@ -185,17 +338,22 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                         ))}
 
                         <div className={styles.metaRow}>
-                            <dt className={styles.metaLabel}>Dev</dt>
+                            <dt className={styles.metaLabel} data-hero-reveal>
+                                Dev
+                            </dt>
                             <dd className={styles.metaValue}>
-                                <a
-                                    href={project.dev.href}
-                                    onClick={(e) =>
-                                        handlePlaceholderClick(e, project.dev.href)
-                                    }
-                                    className={styles.devLink}
-                                >
-                                    {project.dev.name}
-                                </a>
+                                <span className={styles.mask}>
+                                    <a
+                                        href={project.dev.href}
+                                        onClick={(e) =>
+                                            handlePlaceholderClick(e, project.dev.href)
+                                        }
+                                        className={styles.devLink}
+                                        data-hero-link
+                                    >
+                                        {project.dev.name}
+                                    </a>
+                                </span>
                             </dd>
                         </div>
 
@@ -209,7 +367,11 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                                     }
                                     className={styles.liveSite}
                                 >
-                                    <span className={styles.liveText}>Live Site</span>
+                                    <span className={styles.mask}>
+                                        <span className={styles.liveText} data-hero-link>
+                                            Live Site
+                                        </span>
+                                    </span>
                                     <span className={styles.liveArrowWrap}>
                                         <svg
                                             className={styles.liveArrow}
@@ -235,7 +397,7 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                     </dl>
 
                     <nav className={styles.indexGrid} aria-label="Case study sections">
-                        <span className={styles.metaLabel}>
+                        <span className={styles.metaLabel} data-hero-reveal>
                             Case
                             <br />
                             Study
@@ -245,16 +407,19 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                                 const isActive = activeSection === id;
                                 return (
                                     <li key={id} className={styles.indexItem}>
-                                        <button
-                                            type="button"
-                                            onClick={() => scrollToSection(id)}
-                                            className={`${styles.indexBtn} ${
-                                                isActive ? styles.indexActive : ""
-                                            }`}
-                                            aria-current={isActive ? "true" : undefined}
-                                        >
-                                            {label}
-                                        </button>
+                                        <span className={styles.mask}>
+                                            <button
+                                                type="button"
+                                                onClick={() => scrollToSection(id)}
+                                                data-hero-link
+                                                className={`${styles.indexBtn} ${
+                                                    isActive ? styles.indexActive : ""
+                                                }`}
+                                                aria-current={isActive ? "true" : undefined}
+                                            >
+                                                {label}
+                                            </button>
+                                        </span>
                                     </li>
                                 );
                             })}
@@ -295,13 +460,20 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
 
             <div className={styles.narrative}>
                 {project.sections.map(({ id, label, entries, indented }) => (
-                    <section key={id} id={id} className={styles.storySection}>
-                        <h2 className={styles.sectionHeading}>{label}</h2>
+                    <section
+                        key={id}
+                        id={id}
+                        className={styles.storySection}
+                        data-scroll-block
+                    >
+                        <h2 className={styles.sectionHeading} data-reveal>
+                            {label}
+                        </h2>
                         <div className={styles.sectionBody}>
                             {entries.map((entry, index) => (
                                 <div key={index} className={styles.entryBlock}>
                                     {entry.subheading && (
-                                        <h3 className={styles.entryHeading}>
+                                        <h3 className={styles.entryHeading} data-reveal>
                                             {entry.subheading}
                                         </h3>
                                     )}
@@ -309,6 +481,7 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                                         className={`${styles.bodyText} ${
                                             indented ? styles.indented : ""
                                         }`}
+                                        data-reveal
                                     >
                                         {entry.body}
                                     </p>

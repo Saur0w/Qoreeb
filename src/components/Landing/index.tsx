@@ -58,6 +58,7 @@ export default function Landing() {
     const cleanupLoopRef = useRef<(() => void) | null>(null);
     const splitRef = useRef<SplitText | null>(null);
     const introSplitRef = useRef<SplitText | null>(null);
+    const exitSplitRef = useRef<SplitText | null>(null);
     const [isLoaded, setIsLoaded] = useState(false);
 
     const handleLoadComplete = useCallback(() => {
@@ -88,7 +89,14 @@ export default function Landing() {
 
     const handleGalleryClick = useCallback(
         (e: React.MouseEvent<HTMLDivElement>) => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+            if (
+                isTransitioning ||
+                e.metaKey ||
+                e.ctrlKey ||
+                e.shiftKey ||
+                e.altKey ||
+                e.button !== 0
+            ) {
                 return;
             }
             const anchor = (e.target as HTMLElement).closest<HTMLAnchorElement>(
@@ -102,6 +110,78 @@ export default function Landing() {
             if (!item?.targetId || !image) return;
 
             e.preventDefault();
+
+            const reducedMotion = window.matchMedia(
+                "(prefers-reduced-motion: reduce)"
+            ).matches;
+
+            if (!reducedMotion) {
+                exitSplitRef.current?.revert();
+                exitSplitRef.current = null;
+                introSplitRef.current?.revert();
+                introSplitRef.current = null;
+                splitRef.current?.revert();
+                splitRef.current = null;
+
+                const introTargets = [introCopyRef.current, ctaTextRef.current].filter(
+                    (el): el is HTMLElement => el !== null
+                );
+                const titleTargets = galleryRef.current
+                    ? Array.from(
+                          galleryRef.current.querySelectorAll<HTMLElement>(
+                              `.${styles.cardTitle}`
+                          )
+                      )
+                    : [];
+
+                if (introTargets.length > 0 || titleTargets.length > 0) {
+                    const exitSplit = SplitText.create(
+                        [...introTargets, ...titleTargets],
+                        { type: "lines", mask: "lines" }
+                    );
+                    exitSplitRef.current = exitSplit;
+
+                    const introSet = new Set(introTargets);
+                    const introLines = exitSplit.lines.filter((line) => {
+                        let node: HTMLElement | null = line as HTMLElement;
+                        while (node) {
+                            if (introSet.has(node)) return true;
+                            node = node.parentElement;
+                        }
+                        return false;
+                    });
+                    const titleLines = exitSplit.lines.filter(
+                        (line) => !introLines.includes(line)
+                    );
+
+                    if (introLines.length > 0) {
+                        gsap.to(introLines, {
+                            yPercent: -115,
+                            duration: 0.22,
+                            stagger: { amount: 0.06, from: "start" },
+                            ease: "power3.in",
+                        });
+                    }
+                    if (titleLines.length > 0) {
+                        gsap.to(titleLines, {
+                            yPercent: -115,
+                            duration: 0.21,
+                            stagger: { amount: 0.05, from: "start" },
+                            ease: "power3.in",
+                        });
+                    }
+                }
+
+                if (ctaArrowRef.current) {
+                    gsap.to(ctaArrowRef.current, {
+                        x: 8,
+                        autoAlpha: 0,
+                        duration: 0.2,
+                        ease: "power3.in",
+                    });
+                }
+            }
+
             startTransition({
                 image,
                 href,
@@ -109,7 +189,7 @@ export default function Landing() {
                 backVideoSrc: item.backVideoSrc,
             });
         },
-        [startTransition]
+        [isTransitioning, startTransition]
     );
 
     //Mask Reveal, Stacked
@@ -182,6 +262,8 @@ export default function Landing() {
             );
 
             const cleanupAll = () => {
+                exitSplitRef.current?.revert();
+                exitSplitRef.current = null;
                 introSplitRef.current?.revert();
                 introSplitRef.current = null;
                 splitRef.current?.revert();
