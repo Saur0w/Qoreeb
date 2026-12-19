@@ -8,22 +8,23 @@ export const vertexShader = /* glsl */ `
   varying float vAspect;
   varying float vFacing;
 
-  // Polynomial S-curve with zero endpoint slopes and an unhurried settle tail.
-  float smoothOut(float x, float bias) {
+  // C2-continuous quintic S-curve with time warp (zero velocity & acceleration at ends).
+  float smootherOut(float x, float bias) {
     float c = clamp(x, 0.0, 1.0);
-    float u = mix(c, c * (2.0 - c), bias);
-    return u * u * (3.0 - 2.0 * u);
+    float inv = 1.0 - c;
+    float u = mix(c, 1.0 - inv * inv, bias);
+    return u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
   }
 
   void main() {
     float t = clamp(uProgress, 0.0, 1.0);
     // Lift immediately on click; horizontal flight begins once the hero rect is ready.
-    float travel = smoothOut((t - uExitProgress) / max(1.0 - uExitProgress, 0.001), 0.58);
+    float travel = smootherOut((t - uExitProgress) / max(1.0 - uExitProgress, 0.001), 0.55);
     vec4 rect = mix(uStartRect, uEndRect, travel);
     float direction = uStartRect.x > 0.0 ? -1.0 : 1.0;
 
-    // Staggered sheet turn across rows, guaranteed 0 at t=0 and PI cleanly before t=1.
-    float turn = smoothOut((t + position.y * 0.12 - 0.06) / 0.84, 0.5);
+    // Staggered sheet turn across rows: flat 0 at t=0, flat PI before t=1.
+    float turn = smootherOut((t + position.y * 0.13 - 0.065) / 0.83, 0.48);
     float angle = 3.14159265 * turn;
     vFacing = cos(angle);
 
@@ -86,7 +87,8 @@ export const fragmentShader = /* glsl */ `
     if (isBack && uBackIsVideo > 0.5) {
       color.rgb = srgbToLinear(color.rgb);
     }
-    float shade = mix(0.88, 1.0, abs(vFacing));
+    // Smooth cosine-squared shading (no sharp cusp at vFacing == 0).
+    float shade = 0.90 + 0.10 * vFacing * vFacing;
     gl_FragColor = vec4(color.rgb * shade, color.a * uOpacity);
     #include <colorspace_fragment>
   }

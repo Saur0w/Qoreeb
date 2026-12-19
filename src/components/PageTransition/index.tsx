@@ -71,8 +71,9 @@ export function usePageTransition() {
 }
 
 const EXIT_DURATION = 0.12;
-const FLIGHT_DURATION = 1.05;
-const TRAVEL_START = 0.15;
+const FLIGHT_DURATION = 1.12;
+const TRAVEL_START = 0.14;
+const MAX_FRONT_TEX_EDGE = 1600;
 
 function centeredRect(rect: DOMRect) {
     return new THREE.Vector4(
@@ -87,7 +88,8 @@ function createStage(canvas: HTMLCanvasElement) {
     const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(45);
-    const geometry = new THREE.PlaneGeometry(1, 1, 40, 96);
+    // Vertex deformation is strictly affine in X, so 1 horizontal segment is mathematically exact.
+    const geometry = new THREE.PlaneGeometry(1, 1, 1, 64);
     const uniforms = {
         uProgress: { value: 0 },
         uExitProgress: { value: TRAVEL_START },
@@ -124,9 +126,21 @@ function createStage(canvas: HTMLCanvasElement) {
     };
     resize();
 
+    const prewarm = () => {
+        const dummy = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
+        dummy.needsUpdate = true;
+        uniforms.uTexture.value = dummy;
+        uniforms.uBackTexture.value = dummy;
+        renderer.compile(scene, camera);
+        uniforms.uTexture.value = null;
+        uniforms.uBackTexture.value = null;
+        dummy.dispose();
+    };
+
     return {
         uniforms,
         resize,
+        prewarm,
         render: () => renderer.render(scene, camera),
         dispose: () => {
             geometry.dispose();
@@ -149,6 +163,7 @@ function createVideoElement(src: string) {
 export function PageTransitionProvider({ children }: { children: ReactNode }) {
     const router = useRouter();
     const canvasRef = useRef<HTMLCanvasElement>(null);
+    const captureCanvasRef = useRef<HTMLCanvasElement | null>(null);
     const stageRef = useRef<ReturnType<typeof createStage> | null>(null);
     const jobRef = useRef<ActiveJob | null>(null);
     const videoCacheRef = useRef<Map<string, HTMLVideoElement>>(new Map());
@@ -202,6 +217,10 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
             stageRef.current.uniforms.uBackTexture.value = null;
             stageRef.current.uniforms.uBackIsVideo.value = 0;
         }
+        if (captureCanvasRef.current) {
+            captureCanvasRef.current.width = 0;
+            captureCanvasRef.current.height = 0;
+        }
         delete job.image.dataset.flightSource;
         jobRef.current = null;
         setIsActive(false);
@@ -226,7 +245,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                 job.tween?.kill();
                 job.tween = gsap.to(stage.uniforms.uOpacity, {
                     value: 0,
-                    duration: 0.07,
+                    duration: 0.06,
                     ease: "power2.out",
                     onUpdate: stage.render,
                     onComplete: clearJob,
@@ -272,10 +291,14 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                 if (canvasRef.current && image.naturalWidth) {
                     const stage = stageRef.current ??= createStage(canvasRef.current);
                     const { uniforms } = stage;
-                    // A srcset image's density-adjusted width can differ from its GPU upload size.
-                    const frame = document.createElement("canvas");
-                    frame.width = image.naturalWidth;
-                    frame.height = image.naturalHeight;
+                    // Reuse one capped scratch canvas to avoid srcset upload mismatches and 4K VRAM spikes.
+                    const frame = (captureCanvasRef.current ??= document.createElement("canvas"));
+                    const scale = Math.min(
+                        1,
+                        MAX_FRONT_TEX_EDGE / Math.max(image.naturalWidth, image.naturalHeight)
+                    );
+                    frame.width = Math.max(1, Math.round(image.naturalWidth * scale));
+                    frame.height = Math.max(1, Math.round(image.naturalHeight * scale));
                     const context = frame.getContext("2d");
                     if (!context) throw new Error("Cannot capture the gallery image");
                     context.drawImage(image, 0, 0, frame.width, frame.height);
@@ -283,14 +306,14 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                     job.texture = texture;
                     texture.colorSpace = THREE.SRGBColorSpace;
                     uniforms.uTexture.value = texture;
-                    uniforms.uImageSize.value.set(image.naturalWidth, image.naturalHeight);
+                    uniforms.uImageSize.value.set(frame.width, frame.height);
                     uniforms.uStartRect.value.copy(centeredRect(image.getBoundingClientRect()));
                     uniforms.uEndRect.value.copy(uniforms.uStartRect.value);
                     uniforms.uProgress.value = 0;
                     uniforms.uOpacity.value = 1;
                     // Fallback to the front image on the back face until a video frame is ready.
                     uniforms.uBackTexture.value = texture;
-                    uniforms.uBackSize.value.set(image.naturalWidth, image.naturalHeight);
+                    uniforms.uBackSize.value.set(frame.width, frame.height);
                     uniforms.uBackIsVideo.value = 0;
 
                     if (backVideoSrc) {
@@ -323,21 +346,24 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                                 video.videoHeight
                             );
                             uniforms.uBackIsVideo.value = 1;
+                            job.cleanupVideoListeners?.();
+                            job.cleanupVideoListeners = undefined;
                             if (renderNow) stage.render();
                         };
 
-                        const onVideoEvent = () => attachVideo(true);
                         if (video.readyState >= 2) {
                             attachVideo(false);
+                        } else {
+                            const onVideoEvent = () => attachVideo(true);
+                            video.addEventListener("loadeddata", onVideoEvent);
+                            video.addEventListener("canplay", onVideoEvent);
+                            video.addEventListener("playing", onVideoEvent);
+                            job.cleanupVideoListeners = () => {
+                                video.removeEventListener("loadeddata", onVideoEvent);
+                                video.removeEventListener("canplay", onVideoEvent);
+                                video.removeEventListener("playing", onVideoEvent);
+                            };
                         }
-                        video.addEventListener("loadeddata", onVideoEvent);
-                        video.addEventListener("canplay", onVideoEvent);
-                        video.addEventListener("playing", onVideoEvent);
-                        job.cleanupVideoListeners = () => {
-                            video.removeEventListener("loadeddata", onVideoEvent);
-                            video.removeEventListener("canplay", onVideoEvent);
-                            video.removeEventListener("playing", onVideoEvent);
-                        };
                     }
 
                     stage.render();
@@ -426,15 +452,51 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
 
     useEffect(() => {
         const videoCache = videoCacheRef.current;
+        const canvas = canvasRef.current;
+        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        let idleId: number | undefined;
+        let timeoutId: number | undefined;
+
+        // Compile WebGL stage while idle so the first card click has zero shader-compile stutter.
+        const warmStage = () => {
+            if (reducedMotion || !canvas || stageRef.current) return;
+            try {
+                const stage = createStage(canvas);
+                stage.prewarm();
+                stageRef.current = stage;
+            } catch {
+                // Leave stageRef empty; click handler falls back gracefully.
+            }
+        };
+
+        const win: Window & typeof globalThis = window;
+        if (typeof win.requestIdleCallback === "function") {
+            idleId = win.requestIdleCallback(warmStage, { timeout: 1500 });
+        } else {
+            timeoutId = win.setTimeout(warmStage, 300);
+        }
+
         const handleResize = () => {
             stageRef.current?.resize();
             if (jobRef.current?.texture) stageRef.current?.render();
         };
+        const handleContextLost = (e: Event) => {
+            e.preventDefault();
+            clearJob();
+            stageRef.current?.dispose();
+            stageRef.current = null;
+        };
         window.addEventListener("resize", handleResize);
         window.addEventListener("popstate", clearJob);
+        canvas?.addEventListener("webglcontextlost", handleContextLost);
         return () => {
+            if (idleId !== undefined && typeof win.cancelIdleCallback === "function") {
+                win.cancelIdleCallback(idleId);
+            }
+            if (timeoutId !== undefined) win.clearTimeout(timeoutId);
             window.removeEventListener("resize", handleResize);
             window.removeEventListener("popstate", clearJob);
+            canvas?.removeEventListener("webglcontextlost", handleContextLost);
             clearJob();
             videoCache.forEach((video) => {
                 video.pause();
@@ -444,6 +506,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
             videoCache.clear();
             stageRef.current?.dispose();
             stageRef.current = null;
+            captureCanvasRef.current = null;
         };
     }, [clearJob]);
 
