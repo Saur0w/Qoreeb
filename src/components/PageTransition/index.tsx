@@ -78,7 +78,7 @@ interface PageTransitionContextValue {
     preloadVideo: (src: string) => void;
     startTransition: (payload: TransitionPayload) => void;
     registerSource: (targetId: string, source: SourceRegistration | null) => void;
-    startReverseTransition: (href?: string) => boolean;
+    startReverseTransition: (href?: string, skipExit?: boolean) => boolean;
     hasPendingReturn: () => string | null;
     registerTarget: (
         targetId: string,
@@ -109,6 +109,7 @@ const HOLD_CEILING = 0.34;
 const MAX_FRONT_TEX_EDGE = 1600;
 const MIN_FRONT_TEX_EDGE = 512;
 const MAX_CACHED_VIDEOS = 4;
+const DIR_STORAGE_PREFIX = "page-transition:dir:";
 
 function centeredRect(rect: DOMRect) {
     return new THREE.Vector4(
@@ -138,6 +139,7 @@ function createStage(canvas: HTMLCanvasElement) {
         uProgress: { value: 0 },
         uExitProgress: { value: HOLD_SOFT_START },
         uDirection: { value: 1 },
+        uReverse: { value: 0 },
         uStartRect: { value: new THREE.Vector4() },
         uEndRect: { value: new THREE.Vector4() },
         uTexture: { value: null as THREE.Texture | null },
@@ -245,20 +247,44 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
     const jobRef = useRef<ActiveJob | null>(null);
     const activeSourceRef = useRef<RegisteredSource | null>(null);
     const videoCacheRef = useRef(new Map<string, HTMLVideoElement>());
+    const forwardDirectionRef = useRef(new Map<string, number>());
     const [transitionDirection, setTransitionDirection] =
         useState<TransitionDirection | null>(null);
+
+    const saveForwardDirection = useCallback((targetId: string, dir: number) => {
+        forwardDirectionRef.current.set(targetId, dir);
+        try {
+            window.sessionStorage.setItem(`${DIR_STORAGE_PREFIX}${targetId}`, String(dir));
+        } catch {
+            // Ignore storage restrictions.
+        }
+    }, []);
+
+    const getForwardDirection = useCallback((targetId: string) => {
+        const cached = forwardDirectionRef.current.get(targetId);
+        if (cached !== undefined) return cached;
+        try {
+            const raw = window.sessionStorage.getItem(`${DIR_STORAGE_PREFIX}${targetId}`);
+            if (raw === "1" || raw === "-1") {
+                const parsed = Number(raw);
+                forwardDirectionRef.current.set(targetId, parsed);
+                return parsed;
+            }
+        } catch {
+            // Ignore storage restrictions.
+        }
+        return 1;
+    }, []);
 
     const getOrCreateVideo = useCallback((src: string) => {
         const cache = videoCacheRef.current;
         const existing = cache.get(src);
         if (existing) {
-            // Refresh LRU order
             cache.delete(src);
             cache.set(src, existing);
             return existing;
         }
 
-        // Evict oldest inactive video when cache exceeds cap
         if (cache.size >= MAX_CACHED_VIDEOS) {
             for (const [key, cachedVideo] of cache) {
                 if (cachedVideo !== jobRef.current?.video) {
@@ -272,7 +298,6 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
         const video = createVideoElement(src);
         cache.set(src, video);
 
-        // Decode the first keyframe silently ahead of click so VideoTexture renders immediately.
         const warmFrame = () => {
             if (!cache.has(src) || jobRef.current?.video === video) {
                 return;
@@ -284,7 +309,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                         video.pause();
                     }
                 })
-                .catch(() => { });
+                .catch(() => {});
         };
         video.addEventListener("loadeddata", warmFrame, { once: true });
         video.load();
@@ -315,6 +340,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
             stageRef.current.uniforms.uTexture.value = null;
             stageRef.current.uniforms.uBackTexture.value = null;
             stageRef.current.uniforms.uBackIsVideo.value = 0;
+            stageRef.current.uniforms.uReverse.value = 0;
         }
         if (captureCanvasRef.current) {
             captureCanvasRef.current.width = 0;
@@ -483,8 +509,8 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                 navigated: skipExit,
                 targetReady: false,
                 revealed: false,
-                holdStart: skipExit ? 0.1 : HOLD_SOFT_START,
-                holdCeiling: skipExit ? 0.24 : HOLD_CEILING,
+                holdStart: HOLD_SOFT_START,
+                holdCeiling: HOLD_CEILING,
             };
             jobRef.current = job;
 
@@ -550,6 +576,33 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                         maxEdge
                     );
                     job.backTexture = back.texture;
+                } else if (hasVideoFrame && !hasImageFrame) {
+                    // Upgrade back face as soon as the cover image finishes decoding.
+                    const onBackImageLoad = () => {
+                        if (jobRef.current !== job || !source.image.naturalWidth) return;
+                        try {
+                            const backCanvas = (backCaptureCanvasRef.current ??=
+                                document.createElement("canvas"));
+                            const loadedBack = captureToTexture(
+                                backCanvas,
+                                source.image,
+                                source.image.naturalWidth,
+                                source.image.naturalHeight,
+                                maxEdge
+                            );
+                            job.backTexture?.dispose();
+                            job.backTexture = loadedBack.texture;
+                            uniforms.uBackTexture.value = loadedBack.texture;
+                            uniforms.uBackSize.value.set(loadedBack.width, loadedBack.height);
+                            stage.render();
+                        } catch {
+                            // Keep video-frame fallback.
+                        }
+                    };
+                    source.image.addEventListener("load", onBackImageLoad, { once: true });
+                    job.cleanupVideoListeners = () => {
+                        source.image.removeEventListener("load", onBackImageLoad);
+                    };
                 }
 
                 uniforms.uTexture.value = front.texture;
@@ -557,7 +610,8 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                 uniforms.uBackTexture.value = back.texture;
                 uniforms.uBackSize.value.set(back.width, back.height);
                 uniforms.uBackIsVideo.value = 0;
-                uniforms.uDirection.value = -1;
+                uniforms.uDirection.value = getForwardDirection(source.targetId);
+                uniforms.uReverse.value = 1;
                 uniforms.uStartRect.value.copy(centeredRect(rect));
                 uniforms.uEndRect.value.copy(uniforms.uStartRect.value);
                 uniforms.uProgress.value = 0;
@@ -576,7 +630,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                 return false;
             }
         },
-        [attachTicker, clearJob, router]
+        [attachTicker, clearJob, getForwardDirection, router]
     );
 
     const startTransition = useCallback(
@@ -606,7 +660,6 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
 
             const navigate = () => {
                 router.push(href);
-                // Release the overlay even if the destination fails to mount.
                 job.timeout = window.setTimeout(clearJob, 4000);
             };
 
@@ -642,16 +695,19 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                     job.texture = front.texture;
 
                     const startVec = centeredRect(rect);
+                    const forwardDir = startVec.x > 0 ? -1 : 1;
+                    saveForwardDirection(targetId, forwardDir);
+
                     uniforms.uTexture.value = front.texture;
                     uniforms.uImageSize.value.set(front.width, front.height);
                     uniforms.uStartRect.value.copy(startVec);
                     uniforms.uEndRect.value.copy(startVec);
-                    uniforms.uDirection.value = startVec.x > 0 ? -1 : 1;
+                    uniforms.uDirection.value = forwardDir;
+                    uniforms.uReverse.value = 0;
                     uniforms.uProgress.value = 0;
                     uniforms.uExitProgress.value = HOLD_SOFT_START;
                     uniforms.uOpacity.value = 1;
 
-                    // Fallback to the front image on the back face until a video frame is ready.
                     uniforms.uBackTexture.value = front.texture;
                     uniforms.uBackSize.value.set(front.width, front.height);
                     uniforms.uBackIsVideo.value = 0;
@@ -662,7 +718,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                         if (video.currentTime > 0.25) {
                             video.currentTime = 0;
                         }
-                        void video.play().catch(() => { });
+                        void video.play().catch(() => {});
 
                         const attachVideo = (renderNow: boolean) => {
                             if (
@@ -722,7 +778,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
             }
             setTransitionDirection("forward");
         },
-        [attachTicker, clearJob, getOrCreateVideo, router]
+        [attachTicker, clearJob, getOrCreateVideo, router, saveForwardDirection]
     );
 
     const registerTarget = useCallback(
@@ -743,21 +799,24 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
 
             job.targetEl = el;
             job.callbacks = callbacks;
-            // Wait one frame for route layout & scroll restoration before locking destination rect.
             job.frame = requestAnimationFrame(() => {
                 if (jobRef.current !== job) return;
                 window.clearTimeout(job.timeout);
-                stage.uniforms.uEndRect.value.copy(centeredRect(el.getBoundingClientRect()));
-                // Lock travel start to the current progress so travel begins at 0.0 with zero pop.
-                stage.uniforms.uExitProgress.value = Math.min(
-                    stage.uniforms.uProgress.value,
-                    job.holdCeiling
+                const endVec = centeredRect(el.getBoundingClientRect());
+                stage.uniforms.uEndRect.value.copy(endVec);
+                // Keep stored forward direction fresh if the card's side changed after resize.
+                if (job.direction === "reverse") {
+                    saveForwardDirection(targetId, endVec.x > 0 ? -1 : 1);
+                }
+                stage.uniforms.uExitProgress.value = Math.max(
+                    job.holdStart,
+                    Math.min(stage.uniforms.uProgress.value, job.holdCeiling)
                 );
                 job.targetReady = true;
             });
             return true;
         },
-        [clearJob]
+        [clearJob, saveForwardDirection]
     );
 
     useEffect(() => {

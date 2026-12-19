@@ -2,6 +2,7 @@ export const vertexShader = /* glsl */ `
   uniform float uProgress;
   uniform float uExitProgress;
   uniform float uDirection;
+  uniform float uReverse;
   uniform vec4 uStartRect;
   uniform vec4 uEndRect;
 
@@ -22,23 +23,27 @@ export const vertexShader = /* glsl */ `
 
   void main() {
     float t = clamp(uProgress, 0.0, 1.0);
+    bool isReverse = uReverse > 0.5;
 
     // Travel begins seamlessly when targetReady locks uExitProgress.
     float travel = smoothEase((t - uExitProgress) / max(1.0 - uExitProgress, 0.001), 0.50);
     vec4 rect = mix(uStartRect, uEndRect, travel);
-    float direction = uDirection;
 
-    // Top-to-bottom staggered Y-twist (top leads, bottom trails).
-    float rowT = (t - (0.5 - position.y) * TWIST_LAG) / (1.0 - TWIST_LAG);
-    float angle = PI * smoothEase(rowT, 0.45);
+    // Forward: spin with uDirection, top edge leads (0.5 - y).
+    // Reverse: unwind with -uDirection, bottom edge leads (0.5 + y) so every edge retraces the exact forward helix.
+    float spinDir = isReverse ? -uDirection : uDirection;
+    float rowNorm = isReverse ? (0.5 + position.y) : (0.5 - position.y);
+    float rowT = (t - rowNorm * TWIST_LAG) / (1.0 - TWIST_LAG);
+    float turnBias = isReverse ? 0.25 : 0.45;
+    float angle = PI * smoothEase(rowT, turnBias);
     float sinA = sin(angle);
     vFacing = cos(angle);
 
     // Rigid Y-flip per row (no Z-tilt rotation).
     vec2 p = position.xy * rect.zw;
-    vec3 pos3 = vec3(p.x * vFacing, p.y, -direction * p.x * sinA);
+    vec3 pos3 = vec3(p.x * vFacing, p.y, -spinDir * p.x * sinA);
 
-    // Gentle lift toward the camera and subtle vertical arc.
+    // Symmetric spatial arc: sin^2(PI * travel) retraces the exact same Y/Z curve in both directions.
     float flightArc = sin(PI * travel);
     float flightArch = flightArc * flightArc;
     pos3.z += min(rect.z, rect.w) * 0.12 * flightArch;
