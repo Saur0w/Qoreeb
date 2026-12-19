@@ -63,8 +63,8 @@ interface PageTransitionContextValue {
 
 const PageTransitionContext = createContext<PageTransitionContextValue>({
     isTransitioning: false,
-    preloadVideo: () => {},
-    startTransition: () => {},
+    preloadVideo: () => { },
+    startTransition: () => { },
     registerTarget: () => false,
 });
 
@@ -228,7 +228,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                         video.pause();
                     }
                 })
-                .catch(() => {});
+                .catch(() => { });
         };
         video.addEventListener("loadeddata", warmFrame, { once: true });
         video.load();
@@ -345,7 +345,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                             MAX_FRONT_TEX_EDGE,
                             Math.ceil(
                                 Math.max(rect.width, rect.height, Math.min(window.innerWidth, window.innerHeight)) *
-                                    dpr
+                                dpr
                             )
                         )
                     );
@@ -387,7 +387,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                         if (video.currentTime > 0.25) {
                             video.currentTime = 0;
                         }
-                        void video.play().catch(() => {});
+                        void video.play().catch(() => { });
 
                         const attachVideo = (renderNow: boolean) => {
                             if (
