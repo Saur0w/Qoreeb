@@ -665,7 +665,6 @@ export default function Landing() {
                                 {item.href ? (
                                     <Link
                                         href={item.href}
-                                        // Let the gallery handle both Next links and their DOM clones.
                                         onNavigate={(event) => event.preventDefault()}
                                         className={styles.cardLink}
                                         draggable={false}
