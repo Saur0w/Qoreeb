@@ -33,11 +33,14 @@ export interface SourceRegistration {
     onExit?: () => void;
 }
 
-interface ImageCrop {
-    sx: number;
-    sy: number;
-    sw: number;
-    sh: number;
+// Normalized placement of a zoomed card image relative to its clipped frame.
+// Drawing with 5-arg drawImage(dx, dy, dw, dh) avoids srcset naturalWidth mismatches.
+interface CardPlacement {
+    aspect: number;
+    dx: number;
+    dy: number;
+    dw: number;
+    dh: number;
 }
 
 export interface TransitionHandoff {
@@ -228,33 +231,45 @@ function releaseVideoElement(video: HTMLVideoElement) {
     video.load();
 }
 
-function computeVisibleImageCrop(
+function computeCardPlacement(
     image: HTMLImageElement,
     frameEl: HTMLElement
-): ImageCrop {
+): CardPlacement | null {
     const natW = image.naturalWidth;
     const natH = image.naturalHeight;
     const imgRect = image.getBoundingClientRect();
     const frameRect = frameEl.getBoundingClientRect();
-    if (!natW || !natH || !imgRect.width || !imgRect.height || frameEl === image) {
-        return { sx: 0, sy: 0, sw: natW, sh: natH };
+    if (!natW || !natH || !imgRect.width || !imgRect.height || !frameRect.width || !frameRect.height) {
+        return null;
     }
 
-    const coverScale = Math.max(imgRect.width / natW, imgRect.height / natH);
-    const drawnW = natW * coverScale;
-    const drawnH = natH * coverScale;
+    const isCropped =
+        frameEl !== image &&
+        (Math.abs(imgRect.width - frameRect.width) > 1 ||
+            Math.abs(imgRect.height - frameRect.height) > 1 ||
+            Math.abs(imgRect.left - frameRect.left) > 1 ||
+            Math.abs(imgRect.top - frameRect.top) > 1);
+    if (!isCropped) return null;
+
+    // Match CSS object-fit: cover inside imgRect using pure aspect ratio (immune to srcset density).
+    const texAspect = natW / natH;
+    const boxAspect = imgRect.width / imgRect.height;
+    const drawnW = texAspect > boxAspect ? imgRect.height * texAspect : imgRect.width;
+    const drawnH = texAspect > boxAspect ? imgRect.height : imgRect.width / texAspect;
 
     const pos = getComputedStyle(image).objectPosition.split(/\s+/);
     const px = pos[0]?.endsWith("%") ? parseFloat(pos[0]) / 100 : 0.5;
     const py = pos[1]?.endsWith("%") ? parseFloat(pos[1]) / 100 : 0.5;
-    const offsetX = imgRect.left + (imgRect.width - drawnW) * px;
-    const offsetY = imgRect.top + (imgRect.height - drawnH) * py;
+    const leftInFrame = imgRect.left - frameRect.left + (imgRect.width - drawnW) * px;
+    const topInFrame = imgRect.top - frameRect.top + (imgRect.height - drawnH) * py;
 
-    const sx = Math.max(0, (frameRect.left - offsetX) / coverScale);
-    const sy = Math.max(0, (frameRect.top - offsetY) / coverScale);
-    const sw = Math.min(natW - sx, frameRect.width / coverScale);
-    const sh = Math.min(natH - sy, frameRect.height / coverScale);
-    return sw > 0 && sh > 0 ? { sx, sy, sw, sh } : { sx: 0, sy: 0, sw: natW, sh: natH };
+    return {
+        aspect: frameRect.width / frameRect.height,
+        dx: leftInFrame / frameRect.width,
+        dy: topInFrame / frameRect.height,
+        dw: drawnW / frameRect.width,
+        dh: drawnH / frameRect.height,
+    };
 }
 
 function captureToTexture(
@@ -263,18 +278,36 @@ function captureToTexture(
     sourceWidth: number,
     sourceHeight: number,
     maxEdge: number,
-    crop?: ImageCrop
+    placement?: CardPlacement | null
 ) {
-    const sx = crop?.sx ?? 0;
-    const sy = crop?.sy ?? 0;
-    const sw = crop?.sw ?? sourceWidth;
-    const sh = crop?.sh ?? sourceHeight;
-    const scale = Math.min(1, maxEdge / Math.max(sw, sh));
-    canvas.width = Math.max(1, Math.round(sw * scale));
-    canvas.height = Math.max(1, Math.round(sh * scale));
-    const context = canvas.getContext("2d", { alpha: true });
-    if (!context) throw new Error("Cannot capture transition texture");
-    context.drawImage(source, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+    if (placement) {
+        const w =
+            placement.aspect >= 1
+                ? maxEdge
+                : Math.max(1, Math.round(maxEdge * placement.aspect));
+        const h =
+            placement.aspect >= 1
+                ? Math.max(1, Math.round(maxEdge / placement.aspect))
+                : maxEdge;
+        canvas.width = w;
+        canvas.height = h;
+        const context = canvas.getContext("2d", { alpha: true });
+        if (!context) throw new Error("Cannot capture transition texture");
+        context.drawImage(
+            source,
+            placement.dx * w,
+            placement.dy * h,
+            placement.dw * w,
+            placement.dh * h
+        );
+    } else {
+        const scale = Math.min(1, maxEdge / Math.max(sourceWidth, sourceHeight));
+        canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+        canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+        const context = canvas.getContext("2d", { alpha: true });
+        if (!context) throw new Error("Cannot capture transition texture");
+        context.drawImage(source, 0, 0, canvas.width, canvas.height);
+    }
 
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -294,7 +327,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
     const activeSourceRef = useRef<RegisteredSource | null>(null);
     const videoCacheRef = useRef(new Map<string, HTMLVideoElement>());
     const imageCacheRef = useRef(new Map<string, HTMLImageElement>());
-    const cardCropRef = useRef(new Map<string, ImageCrop>());
+    const cardCropRef = useRef(new Map<string, CardPlacement>());
     const forwardDirectionRef = useRef(new Map<string, number>());
     const [transitionDirection, setTransitionDirection] =
         useState<TransitionDirection | null>(null);
@@ -761,8 +794,12 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                             )
                         )
                     );
-                    const crop = computeVisibleImageCrop(image, frameEl);
-                    cardCropRef.current.set(targetId, crop);
+                    const placement = computeCardPlacement(image, frameEl);
+                    if (placement) {
+                        cardCropRef.current.set(targetId, placement);
+                    } else {
+                        cardCropRef.current.delete(targetId);
+                    }
                     const frame = (captureCanvasRef.current ??=
                         document.createElement("canvas"));
                     const front = captureToTexture(
@@ -771,7 +808,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                         image.naturalWidth,
                         image.naturalHeight,
                         targetMaxEdge,
-                        crop
+                        placement
                     );
                     job.texture = front.texture;
 
@@ -923,7 +960,12 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                 const endVec = centeredRect(measureEl.getBoundingClientRect());
                 stage.uniforms.uEndRect.value.copy(endVec);
                 if (job.direction === "reverse" && el instanceof HTMLImageElement && el.naturalWidth) {
-                    cardCropRef.current.set(targetId, computeVisibleImageCrop(el, measureEl));
+                    const placement = computeCardPlacement(el, measureEl);
+                    if (placement) {
+                        cardCropRef.current.set(targetId, placement);
+                    } else {
+                        cardCropRef.current.delete(targetId);
+                    }
                 }
                 if (job.direction === "reverse") {
                     saveForwardDirection(targetId, endVec.x > 0 ? -1 : 1);
