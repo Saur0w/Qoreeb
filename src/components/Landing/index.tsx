@@ -26,31 +26,34 @@ interface GalleryItem {
     zoomOrigin?: string;
 }
 
+const formatIndex = (index: number) =>
+    `(${String(index + 1).padStart(2, "0")})`;
+
 const IMG: GalleryItem[] = [
     {
         url: "/images/projects/1.png",
-        title: "OR Architecture (01)",
+        title: "OR Architecture",
         href: "/case-study/qr",
         targetId: "qr",
         backVideoSrc: "/videos/QR/Landing.mp4",
     },
     {
         url: "/images/projects/2.png",
-        title: "Orbita Lamp (02)",
+        title: "Orbita Lamp",
         href: "/case-study/orbita",
         targetId: "orbita",
         backVideoSrc: "/videos/orbita/landing.mp4",
     },
     { 
         url: "/images/projects/3.png", 
-        title: "Nicolas Pomares (03)",
+        title: "Nicolas Pomares",
         zoom: 2.75, 
         objectPosition: "50% 4%",
         zoomOrigin: "50% 10%"
     },
-    { url: "/images/projects/5.png", title: "Naseeb by Qadr (05)" },
-    { url: "/images/projects/6.jpg", title: "Arte Della Luce (06)" },
-    { url: "/images/projects/7.jpg", title: "Stride(07)" },
+    { url: "/images/projects/5.png", title: "Naseeb by Qadr" },
+    { url: "/images/projects/6.jpg", title: "Arte Della Luce" },
+    { url: "/images/projects/7.jpg", title: "Stride" },
 ];
 
 const ZOOM_KEYWORDS: Record<string, number> = {
@@ -609,7 +612,9 @@ export default function Landing() {
                     {IMG.map((item, index) => {
                         const cardBody = (
                             <>
-                                <span className={styles.cardTitle}>{item.title}</span>
+                                <span className={styles.cardTitle}>
+                                    {item.title} {formatIndex(index)}
+                                </span>
                                 <div className={styles.cardInner}>
                                     <div
                                         className={styles.imageZoom}
