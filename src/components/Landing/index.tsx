@@ -21,6 +21,9 @@ interface GalleryItem {
     href?: string;
     targetId?: string;
     backVideoSrc?: string;
+    zoom?: number;
+    objectPosition?: string;
+    zoomOrigin?: string;
 }
 
 const IMG: GalleryItem[] = [
@@ -38,7 +41,12 @@ const IMG: GalleryItem[] = [
         targetId: "orbita",
         backVideoSrc: "/videos/orbita/landing.mp4",
     },
-    { url: "/images/projects/3.png", title: "Nicolas Pomares (03)" },
+    { 
+        url: "/images/projects/3.png", 
+        title: "Nicolas Pomares (03)",
+        zoom: 1.15,
+        objectPosition: "50% 50%",
+    },
     { url: "/images/projects/5.png", title: "Naseeb by Qadr (05)" },
     { url: "/images/projects/6.jpg", title: "Arte Della Luce (06)" },
     { url: "/images/projects/7.jpg", title: "Stride(07)" },
@@ -222,7 +230,6 @@ export default function Landing() {
                 const reversedImages = [...images].reverse();
 
                 gsap.set(cardInners, { clipPath: "inset(100% 0% 0% 0%)" });
-                gsap.set(images, { scale: 1.12 });
 
                 const tl = gsap.timeline({ delay: 0.35 });
 
@@ -240,8 +247,7 @@ export default function Landing() {
                     ).to(
                         reversedImages[i],
                         {
-                            scale: 1,
-                            duration: 0.9,
+                            duration: 0.5,
                             ease: "power3.out",
                         },
                         startAt
