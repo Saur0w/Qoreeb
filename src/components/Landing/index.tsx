@@ -44,13 +44,45 @@ const IMG: GalleryItem[] = [
     { 
         url: "/images/projects/3.png", 
         title: "Nicolas Pomares (03)",
-        zoom: 1.15,
-        objectPosition: "50% 50%",
+        zoom: 2.75, 
+        objectPosition: "50% 4%",
+        zoomOrigin: "50% 10%"
     },
     { url: "/images/projects/5.png", title: "Naseeb by Qadr (05)" },
     { url: "/images/projects/6.jpg", title: "Arte Della Luce (06)" },
     { url: "/images/projects/7.jpg", title: "Stride(07)" },
 ];
+
+const ZOOM_KEYWORDS: Record<string, number> = {
+    left: 0,
+    top: 0,
+    center: 50,
+    right: 100,
+    bottom: 100,
+};
+
+function parseOriginAxis(token: string | undefined): number {
+    if (!token) return 50;
+    if (token in ZOOM_KEYWORDS) return ZOOM_KEYWORDS[token];
+    const parsed = Number.parseFloat(token);
+    return Number.isFinite(parsed) ? parsed : 50;
+}
+
+// Size the image box in layout pixels (not transform: scale) so the browser
+// rasterizes the zoomed image at full resolution instead of upscaling a card-sized layer.
+function getZoomBoxStyle(zoom?: number, origin?: string): React.CSSProperties | undefined {
+    if (!zoom || zoom === 1) return undefined;
+    const [xToken, yToken] = (origin ?? "50% 50%").trim().split(/\s+/);
+    const ox = parseOriginAxis(xToken);
+    const oy = parseOriginAxis(yToken ?? xToken);
+    return {
+        position: "absolute",
+        width: `${zoom * 100}%`,
+        height: `${zoom * 100}%`,
+        left: `${-ox * (zoom - 1)}%`,
+        top: `${-oy * (zoom - 1)}%`,
+    };
+}
 
 export default function Landing() {
     const router = useRouter();
@@ -579,14 +611,25 @@ export default function Landing() {
                             <>
                                 <span className={styles.cardTitle}>{item.title}</span>
                                 <div className={styles.cardInner}>
-                                    <Image
-                                        src={item.url}
-                                        alt={item.title}
-                                        fill
-                                        priority
-                                        sizes="(max-width: 768px) 62vw, 23vw"
-                                        className={styles.image}
-                                    />
+                                    <div
+                                        className={styles.imageZoom}
+                                        style={getZoomBoxStyle(item.zoom, item.zoomOrigin)}
+                                    >
+                                        <Image
+                                            src={item.url}
+                                            alt={item.title}
+                                            fill
+                                            priority
+                                            unoptimized={Boolean(item.zoom)}
+                                            sizes="(max-width: 768px) 62vw, 23vw"
+                                            className={styles.image}
+                                            style={
+                                                item.objectPosition
+                                                    ? { objectPosition: item.objectPosition }
+                                                    : undefined
+                                            }
+                                        />
+                                    </div>
                                 </div>
                             </>
                         );
