@@ -21,6 +21,7 @@ interface GalleryItem {
     href?: string;
     targetId?: string;
     backVideoSrc?: string;
+    backImageSrc?: string;
     zoom?: number;
     objectPosition?: string;
     zoomOrigin?: string;
@@ -44,12 +45,15 @@ const IMG: GalleryItem[] = [
         targetId: "orbita",
         backVideoSrc: "/videos/orbita/landing.mp4",
     },
-    { 
-        url: "/images/projects/3.png", 
+    {
+        url: "/images/projects/3.png",
         title: "Nicolas Pomares",
-        zoom: 2.75, 
+        href: "/case-study/nicolas-pomares",
+        targetId: "nicolas-pomares",
+        backImageSrc: "/images/np.jpg",
+        zoom: 2.75,
         objectPosition: "50% 4%",
-        zoomOrigin: "50% 10%"
+        zoomOrigin: "50% 10%",
     },
     {
         url: "/images/projects/4.png",
@@ -100,6 +104,7 @@ export default function Landing() {
         isTransitioning,
         transitionDirection,
         preloadVideo,
+        preloadImage,
         startTransition,
         hasPendingReturn,
         registerTarget,
@@ -126,8 +131,9 @@ export default function Landing() {
         IMG.forEach((entry) => {
             if (entry.href) router.prefetch(entry.href);
             if (entry.backVideoSrc) preloadVideo(entry.backVideoSrc);
+            if (entry.backImageSrc) preloadImage(entry.backImageSrc);
         });
-    }, [preloadVideo, router]);
+    }, [preloadImage, preloadVideo, router]);
 
     const handleGalleryPointerOver = useCallback(
         (e: React.PointerEvent<HTMLDivElement>) => {
@@ -140,8 +146,9 @@ export default function Landing() {
             if (!item) return;
             if (item.href) router.prefetch(item.href);
             if (item.backVideoSrc) preloadVideo(item.backVideoSrc);
+            if (item.backImageSrc) preloadImage(item.backImageSrc);
         },
-        [preloadVideo, router]
+        [preloadImage, preloadVideo, router]
     );
 
     const handleGalleryClick = useCallback(
@@ -244,6 +251,7 @@ export default function Landing() {
                 href,
                 targetId: item.targetId,
                 backVideoSrc: item.backVideoSrc,
+                backImageSrc: item.backImageSrc,
             });
         },
         [isTransitioning, startTransition]
@@ -622,7 +630,7 @@ export default function Landing() {
                                 <span className={styles.cardTitle}>
                                     {item.title} {formatIndex(index)}
                                 </span>
-                                <div className={styles.cardInner}>
+                                <div className={styles.cardInner} data-card-frame>
                                     <div
                                         className={styles.imageZoom}
                                         style={getZoomBoxStyle(item.zoom, item.zoomOrigin)}

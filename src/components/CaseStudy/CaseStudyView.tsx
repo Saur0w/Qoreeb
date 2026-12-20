@@ -314,6 +314,7 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                         el: heroWrap,
                         video: heroVideoRef.current,
                         imageSrc: project.heroImage.src,
+                        cardImageSrc: project.cardImageSrc,
                         onExit: playExit,
                     });
                 }

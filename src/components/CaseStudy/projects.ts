@@ -24,6 +24,7 @@ export interface CaseStudyProject {
         src: string;
         alt: string;
     };
+    cardImageSrc?: string;
     heroVideo?: string;
     meta: readonly CaseStudyMetaRow[];
     dev: {
@@ -250,6 +251,100 @@ export const NICOLAS_BAQUE_PROJECT: CaseStudyProject = {
                 {
                     subheading: "Mission",
                     body: "Placeholder summary — replace with the goal and creative brief behind the Nicolas Baque project.",
+                },
+                {
+                    subheading: "Outcome",
+                    body: "Placeholder outcome — describe the final design direction, typography, grid, and motion system.",
+                },
+                {
+                    subheading: "Impact",
+                    body: "Placeholder impact — share launch results, inquiries, or recognition.",
+                },
+            ],
+        },
+        {
+            id: "the-before",
+            label: "The Before",
+            indented: true,
+            entries: [
+                {
+                    body: "Placeholder copy for The Before section.",
+                },
+            ],
+        },
+        {
+            id: "the-call",
+            label: "The Call",
+            indented: true,
+            entries: [
+                {
+                    body: "Placeholder copy for The Call section.",
+                },
+            ],
+        },
+        {
+            id: "the-process",
+            label: "The Process",
+            indented: true,
+            entries: [
+                {
+                    body: "Placeholder copy for The Process section.",
+                },
+            ],
+        },
+        {
+            id: "the-outcome",
+            label: "The Outcome",
+            indented: true,
+            entries: [
+                {
+                    body: "Placeholder copy for The Outcome section.",
+                },
+            ],
+        },
+        {
+            id: "the-impact",
+            label: "The Impact",
+            indented: true,
+            entries: [
+                {
+                    body: "Placeholder copy for The Impact section.",
+                },
+            ],
+        },
+    ],
+};
+
+export const NICOLAS_POMARES_PROJECT: CaseStudyProject = {
+    id: "nicolas-pomares",
+    title: "Nicolas Pomares (03)",
+    heroLayout: "wide",
+    heroAspectRatio: "16 / 10",
+    heroImage: {
+        src: "/images/np.jpg",
+        alt: "Neon-lit alleyway at night for Nicolas Pomares",
+    },
+    cardImageSrc: "/images/projects/3.png",
+    meta: [
+        { label: "Industry", lines: ["Editorial", "Portfolio"] },
+        {
+            label: "My Role",
+            lines: ["Art Director", "Web Design", "Motion Designer"],
+        },
+    ],
+    dev: {
+        name: "TBD",
+        href: "#dev",
+    },
+    liveSiteHref: "#live-site",
+    sections: [
+        {
+            id: "summary",
+            label: "Summary",
+            entries: [
+                {
+                    subheading: "Mission",
+                    body: "Placeholder summary — replace with the goal and creative brief behind the Nicolas Pomares project.",
                 },
                 {
                     subheading: "Outcome",

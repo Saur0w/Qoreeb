@@ -22,13 +22,22 @@ export interface TransitionPayload {
     href: string;
     targetId: string;
     backVideoSrc?: string;
+    backImageSrc?: string;
 }
 
 export interface SourceRegistration {
     el: HTMLElement | null;
     video?: HTMLVideoElement | null;
     imageSrc: string;
+    cardImageSrc?: string;
     onExit?: () => void;
+}
+
+interface ImageCrop {
+    sx: number;
+    sy: number;
+    sw: number;
+    sh: number;
 }
 
 export interface TransitionHandoff {
@@ -45,6 +54,7 @@ interface RegisteredSource {
     el: HTMLElement;
     video: HTMLVideoElement | null;
     image: HTMLImageElement;
+    cardImage: HTMLImageElement;
     onExit?: () => void;
 }
 
@@ -76,6 +86,7 @@ interface PageTransitionContextValue {
     isTransitioning: boolean;
     transitionDirection: TransitionDirection | null;
     preloadVideo: (src: string) => void;
+    preloadImage: (src: string) => void;
     startTransition: (payload: TransitionPayload) => void;
     registerSource: (targetId: string, source: SourceRegistration | null) => void;
     startReverseTransition: (href?: string, skipExit?: boolean) => boolean;
@@ -91,6 +102,7 @@ const PageTransitionContext = createContext<PageTransitionContextValue>({
     isTransitioning: false,
     transitionDirection: null,
     preloadVideo: () => {},
+    preloadImage: () => {},
     startTransition: () => {},
     registerSource: () => {},
     startReverseTransition: () => false,
@@ -216,19 +228,53 @@ function releaseVideoElement(video: HTMLVideoElement) {
     video.load();
 }
 
+function computeVisibleImageCrop(
+    image: HTMLImageElement,
+    frameEl: HTMLElement
+): ImageCrop {
+    const natW = image.naturalWidth;
+    const natH = image.naturalHeight;
+    const imgRect = image.getBoundingClientRect();
+    const frameRect = frameEl.getBoundingClientRect();
+    if (!natW || !natH || !imgRect.width || !imgRect.height || frameEl === image) {
+        return { sx: 0, sy: 0, sw: natW, sh: natH };
+    }
+
+    const coverScale = Math.max(imgRect.width / natW, imgRect.height / natH);
+    const drawnW = natW * coverScale;
+    const drawnH = natH * coverScale;
+
+    const pos = getComputedStyle(image).objectPosition.split(/\s+/);
+    const px = pos[0]?.endsWith("%") ? parseFloat(pos[0]) / 100 : 0.5;
+    const py = pos[1]?.endsWith("%") ? parseFloat(pos[1]) / 100 : 0.5;
+    const offsetX = imgRect.left + (imgRect.width - drawnW) * px;
+    const offsetY = imgRect.top + (imgRect.height - drawnH) * py;
+
+    const sx = Math.max(0, (frameRect.left - offsetX) / coverScale);
+    const sy = Math.max(0, (frameRect.top - offsetY) / coverScale);
+    const sw = Math.min(natW - sx, frameRect.width / coverScale);
+    const sh = Math.min(natH - sy, frameRect.height / coverScale);
+    return sw > 0 && sh > 0 ? { sx, sy, sw, sh } : { sx: 0, sy: 0, sw: natW, sh: natH };
+}
+
 function captureToTexture(
     canvas: HTMLCanvasElement,
     source: HTMLImageElement | HTMLVideoElement,
     sourceWidth: number,
     sourceHeight: number,
-    maxEdge: number
+    maxEdge: number,
+    crop?: ImageCrop
 ) {
-    const scale = Math.min(1, maxEdge / Math.max(sourceWidth, sourceHeight));
-    canvas.width = Math.max(1, Math.round(sourceWidth * scale));
-    canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+    const sx = crop?.sx ?? 0;
+    const sy = crop?.sy ?? 0;
+    const sw = crop?.sw ?? sourceWidth;
+    const sh = crop?.sh ?? sourceHeight;
+    const scale = Math.min(1, maxEdge / Math.max(sw, sh));
+    canvas.width = Math.max(1, Math.round(sw * scale));
+    canvas.height = Math.max(1, Math.round(sh * scale));
     const context = canvas.getContext("2d", { alpha: true });
     if (!context) throw new Error("Cannot capture transition texture");
-    context.drawImage(source, 0, 0, canvas.width, canvas.height);
+    context.drawImage(source, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
 
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -247,6 +293,8 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
     const jobRef = useRef<ActiveJob | null>(null);
     const activeSourceRef = useRef<RegisteredSource | null>(null);
     const videoCacheRef = useRef(new Map<string, HTMLVideoElement>());
+    const imageCacheRef = useRef(new Map<string, HTMLImageElement>());
+    const cardCropRef = useRef(new Map<string, ImageCrop>());
     const forwardDirectionRef = useRef(new Map<string, number>());
     const [transitionDirection, setTransitionDirection] =
         useState<TransitionDirection | null>(null);
@@ -448,23 +496,46 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
         [finishArrival]
     );
 
-    const registerSource = useCallback((targetId: string, source: SourceRegistration | null) => {
-        if (!source || !source.el) {
-            if (activeSourceRef.current?.targetId === targetId) {
-                activeSourceRef.current = null;
-            }
-            return;
-        }
-        const image = new Image();
-        image.src = source.imageSrc;
-        activeSourceRef.current = {
-            targetId,
-            el: source.el,
-            video: source.video ?? null,
-            image,
-            onExit: source.onExit,
-        };
+    const getOrCreateImage = useCallback((src: string) => {
+        const cache = imageCacheRef.current;
+        const existing = cache.get(src);
+        if (existing) return existing;
+        const img = new Image();
+        img.src = src;
+        cache.set(src, img);
+        return img;
     }, []);
+
+    const preloadImage = useCallback(
+        (src: string) => {
+            getOrCreateImage(src);
+        },
+        [getOrCreateImage]
+    );
+
+    const registerSource = useCallback(
+        (targetId: string, source: SourceRegistration | null) => {
+            if (!source || !source.el) {
+                if (activeSourceRef.current?.targetId === targetId) {
+                    activeSourceRef.current = null;
+                }
+                return;
+            }
+            const image = getOrCreateImage(source.imageSrc);
+            const cardImage = source.cardImageSrc
+                ? getOrCreateImage(source.cardImageSrc)
+                : image;
+            activeSourceRef.current = {
+                targetId,
+                el: source.el,
+                video: source.video ?? null,
+                image,
+                cardImage,
+                onExit: source.onExit,
+            };
+        },
+        [getOrCreateImage]
+    );
 
     const hasPendingReturn = useCallback(() => {
         const job = jobRef.current;
@@ -564,31 +635,37 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                       );
                 job.texture = front.texture;
 
+                const hasDistinctCardImage = source.cardImage !== source.image;
+                const cardImageReady =
+                    source.cardImage.complete && source.cardImage.naturalWidth > 0;
+                const savedCrop = cardCropRef.current.get(source.targetId);
+
                 let back = front;
-                if (hasImageFrame && hasVideoFrame) {
+                if (cardImageReady && (hasVideoFrame || hasDistinctCardImage)) {
                     const backCanvas = (backCaptureCanvasRef.current ??=
                         document.createElement("canvas"));
                     back = captureToTexture(
                         backCanvas,
-                        source.image,
-                        source.image.naturalWidth,
-                        source.image.naturalHeight,
-                        maxEdge
+                        source.cardImage,
+                        source.cardImage.naturalWidth,
+                        source.cardImage.naturalHeight,
+                        maxEdge,
+                        savedCrop
                     );
                     job.backTexture = back.texture;
-                } else if (hasVideoFrame && !hasImageFrame) {
-                    // Upgrade back face as soon as the cover image finishes decoding.
+                } else if (!cardImageReady && (hasVideoFrame || hasDistinctCardImage)) {
                     const onBackImageLoad = () => {
-                        if (jobRef.current !== job || !source.image.naturalWidth) return;
+                        if (jobRef.current !== job || !source.cardImage.naturalWidth) return;
                         try {
                             const backCanvas = (backCaptureCanvasRef.current ??=
                                 document.createElement("canvas"));
                             const loadedBack = captureToTexture(
                                 backCanvas,
-                                source.image,
-                                source.image.naturalWidth,
-                                source.image.naturalHeight,
-                                maxEdge
+                                source.cardImage,
+                                source.cardImage.naturalWidth,
+                                source.cardImage.naturalHeight,
+                                maxEdge,
+                                cardCropRef.current.get(source.targetId)
                             );
                             job.backTexture?.dispose();
                             job.backTexture = loadedBack.texture;
@@ -596,12 +673,12 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                             uniforms.uBackSize.value.set(loadedBack.width, loadedBack.height);
                             stage.render();
                         } catch {
-                            // Keep video-frame fallback.
+                            // Keep front-frame fallback.
                         }
                     };
-                    source.image.addEventListener("load", onBackImageLoad, { once: true });
+                    source.cardImage.addEventListener("load", onBackImageLoad, { once: true });
                     job.cleanupVideoListeners = () => {
-                        source.image.removeEventListener("load", onBackImageLoad);
+                        source.cardImage.removeEventListener("load", onBackImageLoad);
                     };
                 }
 
@@ -634,7 +711,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
     );
 
     const startTransition = useCallback(
-        ({ image, href, targetId, backVideoSrc }: TransitionPayload) => {
+        ({ image, href, targetId, backVideoSrc, backImageSrc }: TransitionPayload) => {
             if (jobRef.current) return;
             if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
                 router.push(href);
@@ -667,7 +744,8 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                 if (canvasRef.current && image.naturalWidth) {
                     const stage = (stageRef.current ??= createStage(canvasRef.current));
                     const { uniforms } = stage;
-                    const rect = image.getBoundingClientRect();
+                    const frameEl = image.closest<HTMLElement>("[data-card-frame]") ?? image;
+                    const rect = frameEl.getBoundingClientRect();
                     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
                     const targetMaxEdge = Math.max(
@@ -683,6 +761,8 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                             )
                         )
                     );
+                    const crop = computeVisibleImageCrop(image, frameEl);
+                    cardCropRef.current.set(targetId, crop);
                     const frame = (captureCanvasRef.current ??=
                         document.createElement("canvas"));
                     const front = captureToTexture(
@@ -690,7 +770,8 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                         image,
                         image.naturalWidth,
                         image.naturalHeight,
-                        targetMaxEdge
+                        targetMaxEdge,
+                        crop
                     );
                     job.texture = front.texture;
 
@@ -758,6 +839,42 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                                 video.removeEventListener("playing", onVideoEvent);
                             };
                         }
+                    } else if (backImageSrc) {
+                        const backImg = getOrCreateImage(backImageSrc);
+                        const attachBackImage = (renderNow: boolean) => {
+                            if (jobRef.current !== job || !backImg.naturalWidth) return;
+                            try {
+                                const backCanvas = (backCaptureCanvasRef.current ??=
+                                    document.createElement("canvas"));
+                                const back = captureToTexture(
+                                    backCanvas,
+                                    backImg,
+                                    backImg.naturalWidth,
+                                    backImg.naturalHeight,
+                                    targetMaxEdge
+                                );
+                                job.backTexture?.dispose();
+                                job.backTexture = back.texture;
+                                uniforms.uBackTexture.value = back.texture;
+                                uniforms.uBackSize.value.set(back.width, back.height);
+                                uniforms.uBackIsVideo.value = 0;
+                                job.cleanupVideoListeners?.();
+                                job.cleanupVideoListeners = undefined;
+                                if (renderNow) stage.render();
+                            } catch {
+                                // Keep front-image fallback.
+                            }
+                        };
+
+                        if (backImg.complete && backImg.naturalWidth > 0) {
+                            attachBackImage(false);
+                        } else {
+                            const onBackLoad = () => attachBackImage(true);
+                            backImg.addEventListener("load", onBackLoad, { once: true });
+                            job.cleanupVideoListeners = () => {
+                                backImg.removeEventListener("load", onBackLoad);
+                            };
+                        }
                     }
 
                     stage.render();
@@ -778,7 +895,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
             }
             setTransitionDirection("forward");
         },
-        [attachTicker, clearJob, getOrCreateVideo, router, saveForwardDirection]
+        [attachTicker, clearJob, getOrCreateImage, getOrCreateVideo, router, saveForwardDirection]
     );
 
     const registerTarget = useCallback(
@@ -802,9 +919,12 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
             job.frame = requestAnimationFrame(() => {
                 if (jobRef.current !== job) return;
                 window.clearTimeout(job.timeout);
-                const endVec = centeredRect(el.getBoundingClientRect());
+                const measureEl = el.closest<HTMLElement>("[data-card-frame]") ?? el;
+                const endVec = centeredRect(measureEl.getBoundingClientRect());
                 stage.uniforms.uEndRect.value.copy(endVec);
-                // Keep stored forward direction fresh if the card's side changed after resize.
+                if (job.direction === "reverse" && el instanceof HTMLImageElement && el.naturalWidth) {
+                    cardCropRef.current.set(targetId, computeVisibleImageCrop(el, measureEl));
+                }
                 if (job.direction === "reverse") {
                     saveForwardDirection(targetId, endVec.x > 0 ? -1 : 1);
                 }
@@ -894,6 +1014,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
                 isTransitioning: isActive,
                 transitionDirection,
                 preloadVideo,
+                preloadImage,
                 startTransition,
                 registerSource,
                 startReverseTransition,
