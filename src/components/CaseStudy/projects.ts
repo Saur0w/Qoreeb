@@ -19,6 +19,7 @@ export interface CaseStudyProject {
     id: string;
     title: string;
     heroLayout?: "center" | "wide";
+    heroAspectRatio?: string;
     heroImage: {
         src: string;
         alt: string;
@@ -213,6 +214,100 @@ export const ORBITA_PROJECT: CaseStudyProject = {
             entries: [
                 {
                     body: "Post-launch engagement surged across design-focused traffic, driving pre-orders and studio placement inquiries from residential and hospitality designers.",
+                },
+            ],
+        },
+    ],
+};
+
+export const NICOLAS_BAQUE_PROJECT: CaseStudyProject = {
+    id: "nicolas-baque",
+    title: "Nicolas Baque (04)",
+    heroLayout: "wide",
+    heroAspectRatio: "16 / 9",
+    heroImage: {
+        src: "/images/projects/4.png",
+        alt: "Nicolas Baque portrait with red typography",
+    },
+    heroVideo: "/videos/NB/Landing.mp4",
+    meta: [
+        { label: "Industry", lines: ["Creative Development", "Portfolio"] },
+        {
+            label: "My Role",
+            lines: ["Art Director", "Web Design", "Motion Designer"],
+        },
+    ],
+    dev: {
+        name: "Nicolas Baque",
+        href: "#dev",
+    },
+    liveSiteHref: "#live-site",
+    sections: [
+        {
+            id: "summary",
+            label: "Summary",
+            entries: [
+                {
+                    subheading: "Mission",
+                    body: "Placeholder summary — replace with the goal and creative brief behind the Nicolas Baque project.",
+                },
+                {
+                    subheading: "Outcome",
+                    body: "Placeholder outcome — describe the final design direction, typography, grid, and motion system.",
+                },
+                {
+                    subheading: "Impact",
+                    body: "Placeholder impact — share launch results, inquiries, or recognition.",
+                },
+            ],
+        },
+        {
+            id: "the-before",
+            label: "The Before",
+            indented: true,
+            entries: [
+                {
+                    body: "Placeholder copy for The Before section.",
+                },
+            ],
+        },
+        {
+            id: "the-call",
+            label: "The Call",
+            indented: true,
+            entries: [
+                {
+                    body: "Placeholder copy for The Call section.",
+                },
+            ],
+        },
+        {
+            id: "the-process",
+            label: "The Process",
+            indented: true,
+            entries: [
+                {
+                    body: "Placeholder copy for The Process section.",
+                },
+            ],
+        },
+        {
+            id: "the-outcome",
+            label: "The Outcome",
+            indented: true,
+            entries: [
+                {
+                    body: "Placeholder copy for The Outcome section.",
+                },
+            ],
+        },
+        {
+            id: "the-impact",
+            label: "The Impact",
+            indented: true,
+            entries: [
+                {
+                    body: "Placeholder copy for The Impact section.",
                 },
             ],
         },

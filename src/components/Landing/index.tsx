@@ -51,6 +51,13 @@ const IMG: GalleryItem[] = [
         objectPosition: "50% 4%",
         zoomOrigin: "50% 10%"
     },
+    {
+        url: "/images/projects/4.png",
+        title: "Nicolas Baque",
+        href: "/case-study/nicolas-baque",
+        targetId: "nicolas-baque",
+        backVideoSrc: "/videos/NB/Landing.mp4",
+    },
     { url: "/images/projects/5.png", title: "Naseeb by Qadr" },
     { url: "/images/projects/6.jpg", title: "Arte Della Luce" },
     { url: "/images/projects/7.jpg", title: "Stride" },

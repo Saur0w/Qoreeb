@@ -488,7 +488,15 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                     </nav>
                 </aside>
 
-                <div className={styles.heroImageWrap} ref={heroImageWrapRef}>
+                <div
+                    className={styles.heroImageWrap}
+                    ref={heroImageWrapRef}
+                    style={
+                        project.heroAspectRatio
+                            ? { aspectRatio: project.heroAspectRatio }
+                            : undefined
+                    }
+                >
                     {project.heroVideo ? (
                         <video
                             ref={heroVideoRef}
