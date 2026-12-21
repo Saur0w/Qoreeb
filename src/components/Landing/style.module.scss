@@ -21,8 +21,12 @@
 
 .intro {
   margin-top: clamp(0.5rem, 1.4vh, 1.25rem);
-  margin-left: calc(50% - clamp(6.2rem, 7.6vw, 7rem));
-  width: clamp(18rem, 23.5vw, 22rem);
+  /* Match Header .nav left edge (50% - half nav text width - nav gap) */
+  margin-left: calc(50% - 5.25rem - clamp(1.1rem, 1.8vw, 1.6rem));
+  width: min(
+    clamp(18rem, 23.5vw, 22rem),
+    calc(50% + 5.25rem + clamp(1.1rem, 1.8vw, 1.6rem))
+  );
   font-family: var(--font-neue-montreal), sans-serif;
   color: #2B2E30;
   opacity: 0;
@@ -255,26 +259,9 @@
     padding: 80px 24px 2rem;
   }
 
-  .intro {
-    margin-left: clamp(0px, calc(50% - 10rem), 22vw);
-    width: min(22rem, 48vw);
-  }
-
   .gallery {
     --gutter: 24px;
     --card-w: clamp(220px, 34vw, 320px);
-  }
-}
-
-@media (max-height: 700px) {
-  .gallery {
-    --card-w: min(clamp(200px, 22.5vw, 340px), 36vh);
-    --stack-bottom: 2.5rem;
-
-    &[data-phase="expanded"],
-    &[data-phase="marquee"] {
-      bottom: 1.5rem;
-    }
   }
 }
 
@@ -285,7 +272,7 @@
 
   .intro {
     margin-left: 0;
-    margin-top: 0.75rem;
+    margin-top: clamp(1.25rem, 4.5vh, 2.5rem);
     width: 100%;
     max-width: 24rem;
   }
@@ -316,5 +303,37 @@
     --gutter: 16px;
     --thumb-w: 84px;
     --card-w: min(72vw, 40vh);
+  }
+}
+
+@media (max-height: 700px) {
+  .gallery {
+    --card-w: min(72vw, 340px, 36vh);
+    --stack-bottom: 2.5rem;
+
+    &[data-phase="expanded"],
+    &[data-phase="marquee"] {
+      bottom: 1.5rem;
+    }
+  }
+}
+
+@media (max-height: 540px) {
+  .content {
+    padding-top: 64px;
+  }
+
+  .intro {
+    margin-top: 0.25rem;
+  }
+
+  .gallery {
+    --card-w: min(72vw, 260px, 28vh);
+    --stack-bottom: 1.5rem;
+
+    &[data-phase="expanded"],
+    &[data-phase="marquee"] {
+      bottom: 1rem;
+    }
   }
 }
