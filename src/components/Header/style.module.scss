@@ -61,5 +61,67 @@
     font-family: var(--font-neue-montreal);
     font-weight: 500;
     color: #2B2E3099;
+    white-space: nowrap;
+}
+
+@media (max-width: 1024px) {
+    .inner {
+        padding: 0 24px 24px;
+        gap: 1rem;
+    }
+
+    .meta {
+        gap: 1.25rem;
+    }
+}
+
+@media (max-width: 900px) {
+    .time {
+        display: none;
+    }
+}
+
+@media (max-width: 768px) {
+    .header {
+        height: 64px;
+    }
+
+    .inner {
+        padding: 0 20px;
+        gap: 0.75rem;
+    }
+
+    .logo {
+        font-size: 18px;
+    }
+
+    .nav {
+        gap: 0.9rem;
+    }
+
+    .navLink,
+    .email {
+        font-size: 14px;
+    }
+}
+
+@media (max-width: 480px) {
+    .inner {
+        padding: 0 16px;
+        gap: 0.5rem;
+    }
+
+    .logo {
+        font-size: 17px;
+    }
+
+    .nav {
+        gap: 0.65rem;
+    }
+
+    .navLink,
+    .email {
+        font-size: 13px;
+    }
 }
 

@@ -250,25 +250,71 @@
   }
 }
 
+@media (max-width: 1024px) {
+  .content {
+    padding: 80px 24px 2rem;
+  }
+
+  .intro {
+    margin-left: clamp(0px, calc(50% - 10rem), 22vw);
+    width: min(22rem, 48vw);
+  }
+
+  .gallery {
+    --gutter: 24px;
+    --card-w: clamp(220px, 34vw, 320px);
+  }
+}
+
+@media (max-height: 700px) {
+  .gallery {
+    --card-w: min(clamp(200px, 22.5vw, 340px), 36vh);
+    --stack-bottom: 2.5rem;
+
+    &[data-phase="expanded"],
+    &[data-phase="marquee"] {
+      bottom: 1.5rem;
+    }
+  }
+}
+
 @media (max-width: 768px) {
   .content {
-    padding: 72px 20px 1.5rem;
+    padding: 68px 20px 1.5rem;
   }
 
   .intro {
     margin-left: 0;
+    margin-top: 0.75rem;
     width: 100%;
     max-width: 24rem;
   }
 
   .gallery {
     --gutter: 20px;
-    --thumb-w: 96px;
-    --card-w: 62vw;
-    --stack-bottom: 4rem;
+    --thumb-w: 92px;
+    --card-w: min(clamp(210px, 64vw, 280px), 42vh);
+    --stack-bottom: 3rem;
+
+    &[data-phase="expanded"],
+    &[data-phase="marquee"] {
+      bottom: 1.5rem;
+    }
   }
 
   .cardTitle {
     bottom: calc(100% + 6px);
+  }
+}
+
+@media (max-width: 480px) {
+  .content {
+    padding: 64px 16px 1.25rem;
+  }
+
+  .gallery {
+    --gutter: 16px;
+    --thumb-w: 84px;
+    --card-w: min(72vw, 40vh);
   }
 }
