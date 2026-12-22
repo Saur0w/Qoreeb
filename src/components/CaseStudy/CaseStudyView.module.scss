@@ -6,7 +6,7 @@ $muted: rgba(43, 46, 48, 0.56);
   --stage-top: clamp(6rem, 13vh, 9rem);
   --label-w: 4.5rem;
   --meta-gap: clamp(1.25rem, 2vw, 2rem);
-  --text-size: 0.875rem; // 14px exact
+  --text-size: 16px;
   --text-lh: 20px; // integer line-height prevents split-line rounding jitter
 
   position: relative;
@@ -32,13 +32,6 @@ $muted: rgba(43, 46, 48, 0.56);
     margin-top: -1px;
     padding-bottom: 2px;
     margin-bottom: -2px;
-  }
-}
-
-@media (min-width: 1680px) {
-  .caseStudy {
-    --text-size: 0.9375rem; 
-    --text-lh: 21px;
   }
 }
 
@@ -329,7 +322,7 @@ $muted: rgba(43, 46, 48, 0.56);
 }
 
 .bodyText {
-  font-size: 16px;
+  font-size: var(--text-size);
   font-weight: 500;
   line-height: 120%;
   letter-spacing: 0;

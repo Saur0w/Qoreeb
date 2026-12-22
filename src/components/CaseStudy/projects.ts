@@ -106,6 +106,11 @@ export const QR_PROJECT: CaseStudyProject = {
             id: "the-call",
             label: "The Call",
             indented: true,
+            mediaBefore: {
+                src: "/images/qr/4.png",
+                alt: "OR Architecture timber living room interior",
+                aspectRatio: "1440 / 1024",
+            },
             entries: [
                 {
                     body: "From the first conversation, the studio wanted clarity over spectacle: an effortless editorial rhythm where visitors immediately sense restraint, warmth, and attention to proportion before ever reading a case study.",
