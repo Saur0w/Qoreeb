@@ -33,7 +33,6 @@ export interface CaseStudyProject {
     };
     cardImageSrc?: string;
     heroVideo?: string;
-    sideRailCount?: number;
     meta: readonly CaseStudyMetaRow[];
     dev: {
         name: string;
@@ -52,7 +51,6 @@ export const QR_PROJECT: CaseStudyProject = {
         alt: "OR Architecture interior dining room",
     },
     heroVideo: "/videos/QR/Landing.mp4",
-    sideRailCount: 10,
     meta: [
         { label: "Industry", lines: ["Architecture", "Interior Design"] },
         {
