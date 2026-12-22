@@ -329,24 +329,14 @@ $muted: rgba(43, 46, 48, 0.56);
 }
 
 .bodyText {
-  font-size: var(--text-size);
+  font-size: 16px;
   font-weight: 500;
-  line-height: var(--text-lh);
-  letter-spacing: -0.015em;
+  line-height: 120%;
+  letter-spacing: 0;
   color: $color;
 }
 
-.indented {
-  text-indent: clamp(2.5rem, 3.2vw, 3.25rem);
-
-  :global(.cs-split-line-mask):not(:first-child),
-  > div:not(:first-child) {
-    text-indent: 0;
-  }
-}
-
 .wide {
-  // Reserves >= 16.5rem per side so the centered column clears the sidebar and right rail.
   --wide-w: min(clamp(30rem, 50vw, 56rem), calc(100% - 33rem));
 
   .heroStage {
@@ -496,10 +486,6 @@ $muted: rgba(43, 46, 48, 0.56);
 
   .sectionBodyPlain {
     gap: 0.95rem;
-  }
-
-  .indented {
-    text-indent: clamp(1.75rem, 6vw, 2.5rem);
   }
 
   .wide {

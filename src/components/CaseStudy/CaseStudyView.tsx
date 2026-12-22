@@ -750,7 +750,7 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
 
             <div className={styles.narrative}>
                 {project.sections.map(
-                    ({ id, label, entries, indented, mediaBefore }) => {
+                    ({ id, label, entries, mediaBefore }) => {
                         const hasSubheadings = entries.some((e) => e.subheading);
                         return (
                             <div key={id} className={styles.sectionGroup}>
@@ -821,13 +821,7 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                                                     </h3>
                                                 )}
                                                 <p
-                                                    className={`${
-                                                        styles.bodyText
-                                                    } ${
-                                                        indented
-                                                            ? styles.indented
-                                                            : ""
-                                                    }`}
+                                                    className={styles.bodyText}
                                                     data-reveal
                                                 >
                                                     {entry.body}
