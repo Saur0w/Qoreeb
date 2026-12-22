@@ -14,7 +14,6 @@ export interface CaseStudySection {
     id: string;
     label: string;
     entries: readonly StoryEntry[];
-    indented?: boolean;
     mediaBefore?: CaseStudyMedia;
 }
 
@@ -192,7 +191,6 @@ export const ORBITA_PROJECT: CaseStudyProject = {
         {
             id: "the-before",
             label: "The Before",
-            indented: true,
             entries: [
                 {
                     body: "Early product materials treated the lamp like a standard e-commerce SKU—cramped spec sheets and bright white cutouts that flattened its warmth, shadow play, and material finishes.",
@@ -202,7 +200,6 @@ export const ORBITA_PROJECT: CaseStudyProject = {
         {
             id: "the-call",
             label: "The Call",
-            indented: true,
             entries: [
                 {
                     body: "We aligned early on pacing over volume: letting a single luminous hero frame and disciplined whitespace set the atmosphere before inviting visitors deeper into craftsmanship details.",
@@ -212,7 +209,6 @@ export const ORBITA_PROJECT: CaseStudyProject = {
         {
             id: "the-process",
             label: "The Process",
-            indented: true,
             entries: [
                 {
                     body: "From art direction and lighting studies to motion choreography, every transition was calibrated so text masks, metadata, and photography unfold with the calm precision of an industrial design monograph.",
@@ -222,7 +218,6 @@ export const ORBITA_PROJECT: CaseStudyProject = {
         {
             id: "the-outcome",
             label: "The Outcome",
-            indented: true,
             entries: [
                 {
                     body: "The resulting experience pairs soft paper textures with deep tonal imagery and responsive micro-interactions, keeping focus squarely on silhouette, proportion, and light falloff.",
@@ -232,7 +227,6 @@ export const ORBITA_PROJECT: CaseStudyProject = {
         {
             id: "the-impact",
             label: "The Impact",
-            indented: true,
             entries: [
                 {
                     body: "Post-launch engagement surged across design-focused traffic, driving pre-orders and studio placement inquiries from residential and hospitality designers.",
@@ -286,7 +280,6 @@ export const NICOLAS_BAQUE_PROJECT: CaseStudyProject = {
         {
             id: "the-before",
             label: "The Before",
-            indented: true,
             entries: [
                 {
                     body: "Placeholder copy for The Before section.",
@@ -296,7 +289,6 @@ export const NICOLAS_BAQUE_PROJECT: CaseStudyProject = {
         {
             id: "the-call",
             label: "The Call",
-            indented: true,
             entries: [
                 {
                     body: "Placeholder copy for The Call section.",
@@ -306,7 +298,6 @@ export const NICOLAS_BAQUE_PROJECT: CaseStudyProject = {
         {
             id: "the-process",
             label: "The Process",
-            indented: true,
             entries: [
                 {
                     body: "Placeholder copy for The Process section.",
@@ -316,7 +307,6 @@ export const NICOLAS_BAQUE_PROJECT: CaseStudyProject = {
         {
             id: "the-outcome",
             label: "The Outcome",
-            indented: true,
             entries: [
                 {
                     body: "Placeholder copy for The Outcome section.",
@@ -326,7 +316,6 @@ export const NICOLAS_BAQUE_PROJECT: CaseStudyProject = {
         {
             id: "the-impact",
             label: "The Impact",
-            indented: true,
             entries: [
                 {
                     body: "Placeholder copy for The Impact section.",
@@ -380,7 +369,6 @@ export const NICOLAS_POMARES_PROJECT: CaseStudyProject = {
         {
             id: "the-before",
             label: "The Before",
-            indented: true,
             entries: [
                 {
                     body: "Placeholder copy for The Before section.",
@@ -390,7 +378,6 @@ export const NICOLAS_POMARES_PROJECT: CaseStudyProject = {
         {
             id: "the-call",
             label: "The Call",
-            indented: true,
             entries: [
                 {
                     body: "Placeholder copy for The Call section.",
@@ -400,7 +387,6 @@ export const NICOLAS_POMARES_PROJECT: CaseStudyProject = {
         {
             id: "the-process",
             label: "The Process",
-            indented: true,
             entries: [
                 {
                     body: "Placeholder copy for The Process section.",
@@ -410,7 +396,6 @@ export const NICOLAS_POMARES_PROJECT: CaseStudyProject = {
         {
             id: "the-outcome",
             label: "The Outcome",
-            indented: true,
             entries: [
                 {
                     body: "Placeholder copy for The Outcome section.",
@@ -420,7 +405,6 @@ export const NICOLAS_POMARES_PROJECT: CaseStudyProject = {
         {
             id: "the-impact",
             label: "The Impact",
-            indented: true,
             entries: [
                 {
                     body: "Placeholder copy for The Impact section.",
