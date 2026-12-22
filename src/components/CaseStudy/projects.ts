@@ -3,11 +3,19 @@ export interface StoryEntry {
     body: string;
 }
 
+export interface CaseStudyMedia {
+    src: string;
+    alt: string;
+    aspectRatio?: string;
+    video?: string;
+}
+
 export interface CaseStudySection {
     id: string;
     label: string;
     entries: readonly StoryEntry[];
     indented?: boolean;
+    mediaBefore?: CaseStudyMedia;
 }
 
 export interface CaseStudyMetaRow {
@@ -26,6 +34,7 @@ export interface CaseStudyProject {
     };
     cardImageSrc?: string;
     heroVideo?: string;
+    sideRailCount?: number;
     meta: readonly CaseStudyMetaRow[];
     dev: {
         name: string;
@@ -44,6 +53,7 @@ export const QR_PROJECT: CaseStudyProject = {
         alt: "OR Architecture interior dining room",
     },
     heroVideo: "/videos/QR/Landing.mp4",
+    sideRailCount: 10,
     meta: [
         { label: "Industry", lines: ["Architecture", "Interior Design"] },
         {
@@ -78,10 +88,17 @@ export const QR_PROJECT: CaseStudyProject = {
         {
             id: "the-before",
             label: "The Before",
-            indented: true,
+            mediaBefore: {
+                src: "/images/qr/3.png",
+                alt: "OR Architecture timber living room interior",
+                aspectRatio: "1440 / 1024",
+            },
             entries: [
                 {
-                    body: "Their previous presence felt fragmented and overly dense, burying full-bleed architectural photography behind heavy UI chrome and generic grid templates that failed to communicate spatial scale.",
+                    body: "Founded in 2012 by architects Oliver Reed and Marcus Hartmann, OR Architecture has grown from a small experimental practice into an international studio working across Europe, North America, and the Middle East.",
+                },
+                {
+                    body: "Known for balancing strong geometry with quiet elegance, its work brings together natural materials, thoughtful details, light, and space. As the studio evolved, it needed a digital presence that reflected the same quality and craftsmanship found in its architecture.",
                 },
             ],
         },
