@@ -105,7 +105,6 @@ export const QR_PROJECT: CaseStudyProject = {
         {
             id: "the-call",
             label: "The Call",
-            indented: true,
             mediaBefore: {
                 src: "/images/qr/4.png",
                 alt: "OR Architecture timber living room interior",
@@ -113,24 +112,25 @@ export const QR_PROJECT: CaseStudyProject = {
             },
             entries: [
                 {
-                    body: "From the first conversation, the studio wanted clarity over spectacle: an effortless editorial rhythm where visitors immediately sense restraint, warmth, and attention to proportion before ever reading a case study.",
+                    body: "As OR Architecture prepared to take on more ambitious projects, the studio needed a website that better communicated its capabilities and architectural philosophy.",
                 },
+                {
+                    body: "Beyond showcasing its portfolio, the website needed to express the studio's identity and present its work to discerning private clients, developers, and investors. The challenge was to create a refined, distinctive digital experience that reflected the quality of its architecture without taking attention away from the work.",
+                }
             ],
         },
         {
             id: "the-process",
             label: "The Process",
-            indented: true,
             entries: [
                 {
-                    body: "We stripped the layout back to paper-toned surfaces, strict column alignment, and unhurried mask reveals. Every interaction—from scroll pacing to image transitions—was tuned alongside development to preserve tactile smoothness across devices.",
+                    body: "The initial brief helped establish the studio's positioning, its audience, and the role the website would play in its next chapter. This provided a foundation for the creative decisions that followed.",
                 },
             ],
         },
         {
             id: "the-outcome",
             label: "The Outcome",
-            indented: true,
             entries: [
                 {
                     body: "The finished experience pairs focused project metadata with generous negative space and kinetic typography, giving each residence and interior room to breathe without visual noise.",
@@ -140,7 +140,6 @@ export const QR_PROJECT: CaseStudyProject = {
         {
             id: "the-impact",
             label: "The Impact",
-            indented: true,
             entries: [
                 {
                     body: "Following launch, the studio saw stronger inbound residential and hospitality inquiries from clients aligned with their quiet, craft-led aesthetic—turning the portfolio into a direct extension of their built work.",
