@@ -332,6 +332,7 @@ export const NICOLAS_POMARES_PROJECT: CaseStudyProject = {
         src: "/images/np.jpg",
         alt: "Neon-lit alleyway at night for Nicolas Pomares",
     },
+    heroVideo: "/videos/NP/Landing.mp4",
     cardImageSrc: "/images/projects/3.png",
     meta: [
         { label: "Industry", lines: ["Editorial", "Portfolio"] },
