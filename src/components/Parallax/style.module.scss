@@ -1,0 +1,52 @@
+.parallax {
+  width: 100%;
+  background: #1f1f1f;
+}
+
+.gallery {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1.8fr;
+  align-items: center;
+  gap: 0.75vw;
+  padding: 0 0.75vw;
+  height: clamp(540px, 58vw, 100vh);
+  background: #1f1f1f;
+  overflow: hidden;
+  box-sizing: border-box;
+
+  .column {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75vw;
+    width: 100%;
+    will-change: transform;
+
+    .imageContainer {
+      position: relative;
+      width: 100%;
+      overflow: hidden;
+      border-radius: 2px;
+      background: #2b2b2b;
+
+      img {
+        object-fit: cover;
+        transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      &:hover img {
+        transform: scale(1.03);
+      }
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .gallery {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    padding: 0 8px;
+    height: auto;
+    padding-block: 48px;
+  }
+}
