@@ -29,7 +29,7 @@ const COLUMNS: ColumnConfig[] = [
     {
         id: "col-1",
         startY: -27,
-        speed: 12,
+        speed: 22,
         items: [
             { src: "1.jpg", alt: "Modern architecture by water", aspect: "4 / 3" },
             { src: "2.png", alt: "Tamo design editorial", aspect: "3 / 4" },
@@ -80,7 +80,6 @@ export default function Parallax() {
 
             const mm = gsap.matchMedia();
 
-            // Seamless infinite-wrap parallax on desktop
             mm.add(
                 "(min-width: 769px) and (prefers-reduced-motion: no-preference)",
                 () => {
@@ -89,8 +88,6 @@ export default function Parallax() {
                         containerRef.current
                     );
 
-                    // 4 identical sets => 25% equals one exact cycle.
-                    // Wrapping inside [-50, -25] guarantees >=1 set above and >=2 sets below at all times.
                     const wrapY = gsap.utils.wrap(-50, -25);
 
                     columns.forEach((col, index) => {
