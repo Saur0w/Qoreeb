@@ -17,25 +17,30 @@ interface GalleryItem {
 
 interface ColumnConfig {
     id: string;
-    speed: number; 
+    startY: number; 
+    speed: number;  
     isWide?: boolean;
     items: GalleryItem[];
 }
 
+const COPIES = 4;
+
 const COLUMNS: ColumnConfig[] = [
     {
         id: "col-1",
-        speed: 9,
+        startY: -27,
+        speed: 12,
         items: [
             { src: "1.jpg", alt: "Modern architecture by water", aspect: "4 / 3" },
-            { src: "2.png", alt: "Tamo design editorial", aspect: "2 / 3" },
+            { src: "2.png", alt: "Tamo design editorial", aspect: "3 / 4" },
             { src: "3.png", alt: "How to book spread", aspect: "4 / 3" },
             { src: "15.png", alt: "Sketch Studio collage", aspect: "1 / 1" },
         ],
     },
     {
         id: "col-2",
-        speed: -9,
+        startY: -33,
+        speed: -14,
         items: [
             { src: "5.png", alt: "Wander magazine cover", aspect: "2 / 3" },
             { src: "6.png", alt: "Furniture design layout", aspect: "2 / 3" },
@@ -44,7 +49,8 @@ const COLUMNS: ColumnConfig[] = [
     },
     {
         id: "col-3",
-        speed: 11,
+        startY: -29,
+        speed: 15,
         items: [
             { src: "7.png", alt: "Editorial photography spread", aspect: "4 / 3" },
             { src: "8.png", alt: "Rhapsody of Blue Mondays", aspect: "2 / 3" },
@@ -54,7 +60,8 @@ const COLUMNS: ColumnConfig[] = [
     },
     {
         id: "col-4",
-        speed: -8,
+        startY: -34,
+        speed: -11,
         isWide: true,
         items: [
             { src: "12.jpg", alt: "Stone and timber residence", aspect: "16 / 11" },
@@ -73,6 +80,7 @@ export default function Parallax() {
 
             const mm = gsap.matchMedia();
 
+            // Seamless infinite-wrap parallax on desktop
             mm.add(
                 "(min-width: 769px) and (prefers-reduced-motion: no-preference)",
                 () => {
@@ -81,15 +89,23 @@ export default function Parallax() {
                         containerRef.current
                     );
 
+                    // 4 identical sets => 25% equals one exact cycle.
+                    // Wrapping inside [-50, -25] guarantees >=1 set above and >=2 sets below at all times.
+                    const wrapY = gsap.utils.wrap(-50, -25);
+
                     columns.forEach((col, index) => {
-                        const speed = COLUMNS[index]?.speed ?? 8;
+                        const { startY, speed } = COLUMNS[index];
 
                         gsap.fromTo(
                             col,
-                            { yPercent: -speed },
+                            { yPercent: startY },
                             {
-                                yPercent: speed,
+                                yPercent: startY + speed,
                                 ease: "none",
+                                modifiers: {
+                                    yPercent: (y: string | number) =>
+                                        wrapY(parseFloat(String(y))),
+                                },
                                 scrollTrigger: {
                                     trigger: containerRef.current,
                                     start: "top bottom",
@@ -103,7 +119,7 @@ export default function Parallax() {
                 }
             );
 
-            // Subtle parallax on smaller viewports
+            // Subtle parallax on smaller viewports (single set visible via CSS)
             mm.add(
                 "(max-width: 768px) and (prefers-reduced-motion: no-preference)",
                 () => {
@@ -140,32 +156,43 @@ export default function Parallax() {
     return (
         <section className={styles.parallax}>
             <div className={styles.gallery} ref={containerRef}>
-                {COLUMNS.map((col) => (
-                    <div
-                        key={col.id}
-                        data-parallax-column
-                        className={styles.column}
-                    >
-                        {col.items.map((item) => (
-                            <div
-                                key={item.src}
-                                className={styles.imageContainer}
-                                style={{ aspectRatio: item.aspect }}
-                            >
-                                <Image
-                                    src={`/images/parallax/${item.src}`}
-                                    fill
-                                    alt={item.alt}
-                                    sizes={
-                                        col.isWide
-                                            ? "(max-width: 768px) 50vw, 40vw"
-                                            : "(max-width: 768px) 50vw, 22vw"
-                                    }
-                                />
-                            </div>
-                        ))}
-                    </div>
-                ))}
+                <div className={styles.grid}>
+                    {COLUMNS.map((col) => (
+                        <div
+                            key={col.id}
+                            data-parallax-column
+                            className={styles.column}
+                        >
+                            {Array.from({ length: COPIES }).map((_, copyIndex) => (
+                                <div
+                                    key={`${col.id}-set-${copyIndex}`}
+                                    className={styles.trackSet}
+                                    aria-hidden={copyIndex > 0}
+                                >
+                                    {col.items.map((item) => (
+                                        <div
+                                            key={`${item.src}-${copyIndex}`}
+                                            className={styles.imageContainer}
+                                            style={{ aspectRatio: item.aspect }}
+                                        >
+                                            <Image
+                                                src={`/images/parallax/${item.src}`}
+                                                fill
+                                                loading="eager"
+                                                alt={copyIndex === 0 ? item.alt : ""}
+                                                sizes={
+                                                    col.isWide
+                                                        ? "(max-width: 768px) 50vw, 40vw"
+                                                        : "(max-width: 768px) 50vw, 22vw"
+                                                }
+                                            />
+                                        </div>
+                                    ))}
+                                </div>
+                            ))}
+                        </div>
+                    ))}
+                </div>
             </div>
         </section>
     );

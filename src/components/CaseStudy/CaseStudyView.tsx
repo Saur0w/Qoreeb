@@ -7,7 +7,7 @@ import { SplitText } from "gsap/SplitText";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 import Image from "next/image";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { usePageTransition } from "@/components/PageTransition";
 import type { CaseStudyProject } from "./projects";
 
@@ -741,7 +741,13 @@ export default function CaseStudyView({
 
             <div className={styles.narrative}>
                 {project.sections.map(
-                    ({ id, label, entries, mediaBefore }) => {
+                    ({
+                        id,
+                        label,
+                        entries,
+                        mediaBefore,
+                        subSections,
+                    }) => {
                         const hasSubheadings = entries.some((e) => e.subheading);
                         return (
                             <div key={id} className={styles.sectionGroup}>
@@ -825,6 +831,104 @@ export default function CaseStudyView({
                                 {afterSection?.[id] && (
                                     <div className={styles.mediaWrapAfter}>
                                         {afterSection[id]}
+                                    </div>
+                                )}
+
+                                {subSections && subSections.length > 0 && (
+                                    <div className={styles.subSections}>
+                                        {subSections.map((sub, subIndex) => {
+                                            const subHasHeadings =
+                                                sub.entries.some(
+                                                    (e) => e.subheading
+                                                );
+                                            const labelLines =
+                                                sub.label.split("\n");
+                                            return (
+                                                <div
+                                                    key={subIndex}
+                                                    className={
+                                                        styles.subSectionGroup
+                                                    }
+                                                >
+                                                    <div
+                                                        className={
+                                                            styles.storySection
+                                                        }
+                                                        data-scroll-block
+                                                    >
+                                                        <h3
+                                                            className={
+                                                                styles.sectionHeading
+                                                            }
+                                                            data-reveal
+                                                        >
+                                                            {labelLines.map(
+                                                                (line, i) => (
+                                                                    <Fragment
+                                                                        key={i}
+                                                                    >
+                                                                        {line}
+                                                                        {i <
+                                                                            labelLines.length -
+                                                                                1 && (
+                                                                            <br />
+                                                                        )}
+                                                                    </Fragment>
+                                                                )
+                                                            )}
+                                                        </h3>
+                                                        <div
+                                                            className={`${
+                                                                styles.sectionBody
+                                                            } ${
+                                                                subHasHeadings
+                                                                    ? ""
+                                                                    : styles.sectionBodyPlain
+                                                            }`}
+                                                        >
+                                                            {sub.entries.map(
+                                                                (
+                                                                    entry,
+                                                                    entryIndex
+                                                                ) => (
+                                                                    <div
+                                                                        key={
+                                                                            entryIndex
+                                                                        }
+                                                                        className={
+                                                                            styles.entryBlock
+                                                                        }
+                                                                    >
+                                                                        {entry.subheading && (
+                                                                            <h4
+                                                                                className={
+                                                                                    styles.entryHeading
+                                                                                }
+                                                                                data-reveal
+                                                                            >
+                                                                                {
+                                                                                    entry.subheading
+                                                                                }
+                                                                            </h4>
+                                                                        )}
+                                                                        <p
+                                                                            className={
+                                                                                styles.bodyText
+                                                                            }
+                                                                            data-reveal
+                                                                        >
+                                                                            {
+                                                                                entry.body
+                                                                            }
+                                                                        </p>
+                                                                    </div>
+                                                                )
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
                                     </div>
                                 )}
                             </div>

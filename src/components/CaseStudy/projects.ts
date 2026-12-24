@@ -10,11 +10,18 @@ export interface CaseStudyMedia {
     video?: string;
 }
 
+export interface CaseStudySubSection {
+    label: string;
+    entries: readonly StoryEntry[];
+    mediaBefore?: CaseStudyMedia;
+}
+
 export interface CaseStudySection {
     id: string;
     label: string;
     entries: readonly StoryEntry[];
     mediaBefore?: CaseStudyMedia;
+    subSections?: readonly CaseStudySubSection[];
 }
 
 export interface CaseStudyMetaRow {
@@ -121,7 +128,43 @@ export const QR_PROJECT: CaseStudyProject = {
             label: "The Process",
             entries: [
                 {
+                    subheading: "01 Discovery & Briefing",
                     body: "The initial brief helped establish the studio's positioning, its audience, and the role the website would play in its next chapter. This provided a foundation for the creative decisions that followed.",
+                },
+            ],
+            subSections: [
+                {
+                    label: "02 Moodboard\n& Art Direction",
+                    entries: [
+                        {
+                            body: "With the direction becoming clearer, I moved into the moodboard phase. This was where I explored the visual language for the experience, from typography and colour to imagery, composition, and overall presentation.",
+                        },
+                        {
+                            body: "The aim was to establish a direction that felt aligned with OR Architecture's identity: strong, elegant, and understated. The moodboard also gave the client an opportunity to review the direction and provide feedback before design began.",
+                        },
+                    ],
+                },
+                {
+                    label: "03 Wireframing &\nContent Structure",
+                    entries: [
+                        {
+                            body: "Once the creative direction was aligned, I moved into structuring the website. The wireframes focused on how the studio's story, services, and projects would be presented across the different pages.",
+                        },
+                        {
+                            body: "Rather than treating this as layout alone, I considered the content itself identifying the most relevant information for each section and organising it into a clear narrative. This allowed the client to review the structure and content before moving into visual design.",
+                        },
+                    ],
+                },
+                {
+                    label: "04 Visual Design",
+                    entries: [
+                        {
+                            body: "With the structure and direction approved, I moved into the visual design phase, translating the agreed creative direction into a cohesive digital experience.",
+                        },
+                        {
+                            body: "My approach was guided by the fundamentals of Swiss design: considered typography, clear hierarchy, purposeful contrast, and intentional use of whitespace. Every element needed to serve a purpose, allowing the architecture and its imagery to remain the focus.",
+                        },
+                    ],
                 },
             ],
         },

@@ -276,6 +276,17 @@ $muted: rgba(43, 46, 48, 0.56);
   margin-top: clamp(2rem, 4vh, 3.25rem);
 }
 
+.subSections {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(3.75rem, 7.5vh, 5.5rem);
+  margin-top: clamp(3rem, 6vh, 4.5rem);
+}
+
+.subSectionGroup {
+  width: 100%;
+}
+
 .narrative {
   width: 100%;
   padding-top: clamp(2.5rem, 5vh, 4rem);

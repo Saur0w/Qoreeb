@@ -1,3 +1,5 @@
+$gap: 0.75vw;
+
 .parallax {
   width: 100%;
   background: #1f1f1f;
@@ -5,22 +7,37 @@
 
 .gallery {
   position: relative;
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr 1.8fr;
-  align-items: center;
-  gap: 0.75vw;
-  padding: 0 0.75vw;
+  width: 100%;
   aspect-ratio: 1440 / 1024;
   background: #1f1f1f;
   overflow: hidden;
+  box-sizing: border-box;
+}
+
+.grid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1.8fr;
+  align-items: start;
+  gap: $gap;
+  padding: 0 $gap;
   box-sizing: border-box;
 
   .column {
     display: flex;
     flex-direction: column;
-    gap: 0.75vw;
+    gap: 0;
     width: 100%;
     will-change: transform;
+
+    .trackSet {
+      display: flex;
+      flex-direction: column;
+      gap: $gap;
+      padding-bottom: $gap;
+      width: 100%;
+    }
 
     .imageContainer {
       position: relative;
@@ -31,22 +48,34 @@
 
       img {
         object-fit: cover;
-        transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
       }
 
-      &:hover img {
-        transform: scale(1.03);
-      }
     }
   }
 }
 
 @media (max-width: 768px) {
   .gallery {
+    aspect-ratio: auto;
+    height: auto;
+  }
+
+  .grid {
+    position: relative;
+    inset: auto;
     grid-template-columns: repeat(2, 1fr);
     gap: 8px;
     padding: 48px 8px;
-    aspect-ratio: auto;
-    height: auto;
+
+    .column {
+      .trackSet {
+        gap: 8px;
+        padding-bottom: 0;
+
+        &:not(:first-child) {
+          display: none;
+        }
+      }
+    }
   }
 }
