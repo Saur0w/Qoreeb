@@ -7,7 +7,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import styles from "./style.module.scss";
 
-gsap.registerPlugin(ScrollTrigger);
+gsap.registerPlugin(ScrollTrigger, useGSAP);
 
 interface GalleryItem {
     src: string;
@@ -17,7 +17,7 @@ interface GalleryItem {
 
 interface ColumnConfig {
     id: string;
-    speed: number; // % of column height to travel (+/- sets direction)
+    speed: number; 
     isWide?: boolean;
     items: GalleryItem[];
 }
@@ -73,7 +73,6 @@ export default function Parallax() {
 
             const mm = gsap.matchMedia();
 
-            // Full opposing parallax on desktop (respects reduced motion)
             mm.add(
                 "(min-width: 769px) and (prefers-reduced-motion: no-preference)",
                 () => {
@@ -154,7 +153,7 @@ export default function Parallax() {
                                 style={{ aspectRatio: item.aspect }}
                             >
                                 <Image
-                                    src={`/images/${item.src}`}
+                                    src={`/images/parallax/${item.src}`}
                                     fill
                                     alt={item.alt}
                                     sizes={

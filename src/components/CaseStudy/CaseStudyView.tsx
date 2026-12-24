@@ -15,6 +15,7 @@ gsap.registerPlugin(SplitText, ScrollTrigger, useGSAP);
 
 interface CaseStudyViewProps {
     project: CaseStudyProject;
+    afterSection?: Record<string, React.ReactNode>;
 }
 
 interface PreparedBlock {
@@ -25,7 +26,10 @@ interface PreparedBlock {
 }
 
 /** Shared case study layout, scroll choreography, and WebGL transition target. */
-export default function CaseStudyView({ project }: CaseStudyViewProps) {
+export default function CaseStudyView({
+    project,
+    afterSection,
+}: CaseStudyViewProps) {
     const { registerSource, registerTarget } = usePageTransition();
     const containerRef = useRef<HTMLElement>(null);
     const heroImageWrapRef = useRef<HTMLDivElement>(null);
@@ -733,19 +737,6 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                         />
                     )}
                 </div>
-
-                {project.sideRailCount && project.sideRailCount > 0 ? (
-                    <div className={styles.sideRail} aria-hidden="true">
-                        {Array.from({ length: project.sideRailCount }).map(
-                            (_, index) => (
-                                <span
-                                    key={index}
-                                    className={styles.sideRailItem}
-                                />
-                            )
-                        )}
-                    </div>
-                ) : null}
             </div>
 
             <div className={styles.narrative}>
@@ -830,6 +821,12 @@ export default function CaseStudyView({ project }: CaseStudyViewProps) {
                                         ))}
                                     </div>
                                 </section>
+
+                                {afterSection?.[id] && (
+                                    <div className={styles.mediaWrapAfter}>
+                                        {afterSection[id]}
+                                    </div>
+                                )}
                             </div>
                         );
                     }

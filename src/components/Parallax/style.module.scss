@@ -10,7 +10,7 @@
   align-items: center;
   gap: 0.75vw;
   padding: 0 0.75vw;
-  height: clamp(540px, 58vw, 100vh);
+  aspect-ratio: 1440 / 1024;
   background: #1f1f1f;
   overflow: hidden;
   box-sizing: border-box;
@@ -45,8 +45,8 @@
   .gallery {
     grid-template-columns: repeat(2, 1fr);
     gap: 8px;
-    padding: 0 8px;
+    padding: 48px 8px;
+    aspect-ratio: auto;
     height: auto;
-    padding-block: 48px;
   }
 }
