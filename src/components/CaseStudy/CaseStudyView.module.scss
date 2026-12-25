@@ -214,23 +214,6 @@ $muted: rgba(43, 46, 48, 0.56);
   color: $color;
 }
 
-.sideRail {
-  position: absolute;
-  right: 0;
-  top: var(--stage-top);
-  z-index: 4;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.sideRailItem {
-  display: block;
-  width: clamp(1.75rem, 2.2vw, 2.25rem);
-  aspect-ratio: 3 / 4;
-  background-color: $color;
-}
-
 .heroStage {
   position: relative;
   width: 100%;
@@ -395,9 +378,6 @@ $muted: rgba(43, 46, 48, 0.56);
     width: 100%;
   }
 
-  .sideRail {
-    display: none;
-  }
 
   .heroImageWrap {
     width: 100%;
