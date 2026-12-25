@@ -455,7 +455,10 @@ export default function CaseStudyView({
                     registerSource(project.id, {
                         el: heroWrap,
                         video: heroVideoRef.current,
-                        imageSrc: project.heroImage.src,
+                        imageSrc:
+                            project.heroImage?.src ??
+                            project.cardImageSrc ??
+                            "",
                         cardImageSrc: project.cardImageSrc,
                         onExit: playExit,
                     });
@@ -713,16 +716,16 @@ export default function CaseStudyView({
                         <video
                             ref={heroVideoRef}
                             src={project.heroVideo}
-                            poster={project.heroImage.src}
+                            poster={project.heroImage?.src}
                             autoPlay
                             loop
                             muted
                             playsInline
                             preload="auto"
                             className={styles.heroImage}
-                            aria-label={project.heroImage.alt}
+                            aria-label={project.heroImage?.alt ?? project.title}
                         />
-                    ) : (
+                    ) : project.heroImage ? (
                         <Image
                             src={project.heroImage.src}
                             alt={project.heroImage.alt}
@@ -735,7 +738,7 @@ export default function CaseStudyView({
                             }
                             className={styles.heroImage}
                         />
-                    )}
+                    ) : null}
                 </div>
             </div>
 

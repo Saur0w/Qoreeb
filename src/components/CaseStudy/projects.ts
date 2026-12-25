@@ -34,7 +34,7 @@ export interface CaseStudyProject {
     title: string;
     heroLayout?: "center" | "wide";
     heroAspectRatio?: string;
-    heroImage: {
+    heroImage?: {
         src: string;
         alt: string;
     };
@@ -371,10 +371,6 @@ export const NICOLAS_POMARES_PROJECT: CaseStudyProject = {
     title: "Nicolas Pomares (03)",
     heroLayout: "wide",
     heroAspectRatio: "16 / 10",
-    heroImage: {
-        src: "/images/np.jpg",
-        alt: "Neon-lit alleyway at night for Nicolas Pomares",
-    },
     heroVideo: "/videos/NP/Landing.mp4",
     cardImageSrc: "/images/projects/3.png",
     meta: [

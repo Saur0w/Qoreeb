@@ -50,7 +50,7 @@ const IMG: GalleryItem[] = [
         title: "Nicolas Pomares",
         href: "/case-study/nicolas-pomares",
         targetId: "nicolas-pomares",
-        backImageSrc: "/images/np.jpg",
+        backVideoSrc: "/videos/NP/Landing.mp4",
         zoom: 2.75,
         objectPosition: "50% 4%",
         zoomOrigin: "50% 10%",
