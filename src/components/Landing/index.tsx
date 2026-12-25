@@ -98,7 +98,11 @@ function getZoomBoxStyle(zoom?: number, origin?: string): React.CSSProperties | 
     };
 }
 
-export default function Landing() {
+interface LandingProps {
+    onLoadComplete?: () => void;
+}
+
+export default function Landing({ onLoadComplete }: LandingProps = {}) {
     const router = useRouter();
     const {
         isTransitioning,
@@ -125,7 +129,8 @@ export default function Landing() {
 
     const handleLoadComplete = useCallback(() => {
         setIsLoaded(true);
-    }, []);
+        onLoadComplete?.();
+    }, [onLoadComplete]);
 
     useEffect(() => {
         IMG.forEach((entry) => {
