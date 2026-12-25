@@ -27,6 +27,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${africaTrial.variable} ${neueMontreal.variable}`}
     >
+      <head>
+        <link
+          rel="preload"
+          as="image"
+          href="/images/bg.webp"
+          type="image/webp"
+          fetchPriority="high"
+        />
+      </head>
       <body>
         <PageTransitionProvider>{children}</PageTransitionProvider>
       </body>
