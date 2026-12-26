@@ -12,10 +12,16 @@
     &[data-revealed="false"] {
         pointer-events: none;
 
-        [data-header-reveal] {
+        [data-header-reveal],
+        [data-header-toggle] {
             opacity: 0;
             visibility: hidden;
         }
+    }
+
+    &[data-menu-open="true"] {
+        position: fixed;
+        z-index: 160;
     }
 
     :global(.header-split-line-mask) {
@@ -81,6 +87,50 @@
     white-space: nowrap;
 }
 
+.toggle {
+    display: none;
+    position: relative;
+    width: 40px;
+    height: 40px;
+    margin-right: -9px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #2B2E30;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.toggleLine {
+    position: absolute;
+    width: 22px;
+    height: 1.5px;
+    background-color: currentColor;
+    border-radius: 1px;
+    transition: transform 0.42s cubic-bezier(0.76, 0, 0.24, 1);
+
+    &:first-child {
+        transform: translateY(-3.5px);
+    }
+
+    &:last-child {
+        transform: translateY(3.5px);
+    }
+}
+
+.toggle[data-open="true"] .toggleLine {
+    &:first-child {
+        transform: translateY(0) rotate(45deg);
+    }
+
+    &:last-child {
+        transform: translateY(0) rotate(-45deg);
+    }
+}
+
 @media (max-width: 1024px) {
     .inner {
         padding: 0 24px 24px;
@@ -104,6 +154,9 @@
     }
 
     .inner {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
         padding: 0 20px;
         gap: 0.75rem;
     }
@@ -112,35 +165,23 @@
         font-size: 18px;
     }
 
-    .nav {
-        gap: 0.9rem;
+    .nav,
+    .meta {
+        display: none;
     }
 
-    .navLink,
-    .email {
-        font-size: 14px;
+    .toggle {
+        display: inline-flex;
     }
 }
 
 @media (max-width: 480px) {
     .inner {
-        display: flex;
-        justify-content: space-between;
         padding: 0 16px;
-        gap: 0.5rem;
     }
 
     .logo {
-        font-size: 16px;
-    }
-
-    .nav {
-        gap: 0.65rem;
-    }
-
-    .navLink,
-    .email {
-        font-size: 13px;
+        font-size: 17px;
     }
 }
 

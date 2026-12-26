@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import gsap from "gsap";
 import { SplitText } from "gsap/SplitText";
 import { useGSAP } from "@gsap/react";
 import { usePageTransition } from "@/components/PageTransition";
+import Menu from "./Menu";
 import styles from "./style.module.scss";
 
 gsap.registerPlugin(SplitText, useGSAP);
@@ -43,6 +44,19 @@ export default function Header({ revealed = true }: HeaderProps) {
     const pathname = usePathname();
     const { startReverseTransition } = usePageTransition();
     const [timeLabel, setTimeLabel] = useState("");
+    const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+    const closeMenu = useCallback(() => setIsMenuOpen(false), []);
+    const toggleMenu = useCallback(() => setIsMenuOpen((open) => !open), []);
+
+    useEffect(() => {
+        const mq = window.matchMedia("(min-width: 769px)");
+        const handleChange = (e: MediaQueryListEvent) => {
+            if (e.matches) setIsMenuOpen(false);
+        };
+        mq.addEventListener("change", handleChange);
+        return () => mq.removeEventListener("change", handleChange);
+    }, []);
 
     const handleHomeClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
         if (
@@ -77,7 +91,10 @@ export default function Header({ revealed = true }: HeaderProps) {
                 "[data-header-reveal]",
                 header
             );
-            if (targets.length === 0) return;
+            const toggleBtn = header.querySelector<HTMLElement>(
+                "[data-header-toggle]"
+            );
+            if (targets.length === 0 && !toggleBtn) return;
 
             const shouldAnimate =
                 wasHiddenRef.current &&
@@ -85,99 +102,159 @@ export default function Header({ revealed = true }: HeaderProps) {
             wasHiddenRef.current = false;
 
             if (!shouldAnimate) {
-                gsap.set(targets, { autoAlpha: 1 });
+                if (targets.length > 0) gsap.set(targets, { autoAlpha: 1 });
+                if (toggleBtn) gsap.set(toggleBtn, { autoAlpha: 1 });
                 return;
             }
 
             const visibleTargets = targets.filter(
                 (el) => el.offsetParent !== null
             );
-            if (visibleTargets.length === 0) {
+            if (visibleTargets.length === 0 && !toggleBtn) {
                 gsap.set(targets, { autoAlpha: 1 });
                 return;
             }
 
-            const split = SplitText.create(visibleTargets, {
-                type: "lines",
-                mask: "lines",
-                linesClass: "header-split-line",
-            });
+            const split =
+                visibleTargets.length > 0
+                    ? SplitText.create(visibleTargets, {
+                          type: "lines",
+                          mask: "lines",
+                          linesClass: "header-split-line",
+                      })
+                    : null;
 
-            gsap.set(visibleTargets, { autoAlpha: 1 });
+            if (visibleTargets.length > 0) {
+                gsap.set(visibleTargets, { autoAlpha: 1 });
+            }
 
             const tl = gsap.timeline({
                 delay: 0.3,
                 onComplete: () => {
-                    split.revert();
-                    gsap.set(targets, { autoAlpha: 1 });
+                    split?.revert();
+                    if (targets.length > 0) gsap.set(targets, { autoAlpha: 1 });
+                    if (toggleBtn) {
+                        gsap.set(toggleBtn, {
+                            autoAlpha: 1,
+                            clearProps: "transform",
+                        });
+                    }
                 },
             });
 
-            tl.from(split.lines, {
-                yPercent: 115,
-                duration: 0.8,
-                stagger: 0.045,
-                ease: "power3.out",
-                clearProps: "transform",
-            });
+            if (split) {
+                tl.from(split.lines, {
+                    yPercent: 115,
+                    duration: 0.8,
+                    stagger: 0.045,
+                    ease: "power3.out",
+                    clearProps: "transform",
+                });
+            }
+
+            if (toggleBtn && toggleBtn.offsetParent !== null) {
+                tl.fromTo(
+                    toggleBtn,
+                    { autoAlpha: 0, y: 10 },
+                    {
+                        autoAlpha: 1,
+                        y: 0,
+                        duration: 0.7,
+                        ease: "power3.out",
+                        clearProps: "transform",
+                    },
+                    split ? 0.08 : 0
+                );
+            } else if (toggleBtn) {
+                gsap.set(toggleBtn, { autoAlpha: 1 });
+            }
 
             return () => {
                 tl.kill();
-                split.revert();
+                split?.revert();
             };
         },
         { scope: headerRef, dependencies: [revealed] }
     );
 
     return (
-        <header
-            className={styles.header}
-            ref={headerRef}
-            data-revealed={revealed}
-        >
-            <div className={styles.inner}>
-                <Link
-                    href="/"
-                    className={styles.logo}
-                    onClick={handleHomeClick}
-                    data-header-reveal
-                >
-                    Qoreeb
-                </Link>
-
-                <nav className={styles.nav} aria-label="Primary">
-                    {NAV_LINKS.map(({ label, href }) => {
-                        const isActive =
-                            pathname === href ||
-                            (href === "/" && pathname.startsWith("/case-study"));
-                        return (
-                            <Link
-                                key={label}
-                                href={href}
-                                onClick={href === "/" ? handleHomeClick : undefined}
-                                className={`${styles.navLink} ${isActive ? styles.active : ""}`}
-                                aria-current={isActive ? "page" : undefined}
-                                data-header-reveal
-                            >
-                                {label}
-                            </Link>
-                        );
-                    })}
-                </nav>
-
-                <div className={styles.meta}>
-                    <span className={styles.time} data-header-reveal>
-                        {timeLabel || "\u00A0"}
-                    </span>
-                    <a
-                        href="mailto:qoreebullaha@gmail.com"
-                        className={styles.email}
+        <>
+            <header
+                className={styles.header}
+                ref={headerRef}
+                data-revealed={revealed}
+                data-menu-open={isMenuOpen}
+            >
+                <div className={styles.inner}>
+                    <Link
+                        href="/"
+                        className={styles.logo}
+                        onClick={(e) => {
+                            handleHomeClick(e);
+                            closeMenu();
+                        }}
                         data-header-reveal
                     >
-                        Email me
-                    </a>
+                        Qoreeb
+                    </Link>
+
+                    <nav className={styles.nav} aria-label="Primary">
+                        {NAV_LINKS.map(({ label, href }) => {
+                            const isActive =
+                                pathname === href ||
+                                (href === "/" && pathname.startsWith("/case-study"));
+                            return (
+                                <Link
+                                    key={label}
+                                    href={href}
+                                    onClick={href === "/" ? handleHomeClick : undefined}
+                                    className={`${styles.navLink} ${isActive ? styles.active : ""}`}
+                                    aria-current={isActive ? "page" : undefined}
+                                    data-header-reveal
+                                >
+                                    {label}
+                                </Link>
+                            );
+                        })}
+                    </nav>
+
+                    <div className={styles.meta}>
+                        <span className={styles.time} data-header-reveal>
+                            {timeLabel || "\u00A0"}
+                        </span>
+                        <a
+                            href="mailto:qoreebullaha@gmail.com"
+                            className={styles.email}
+                            data-header-reveal
+                        >
+                            Email me
+                        </a>
+                    </div>
+
+                    <button
+                        type="button"
+                        className={styles.toggle}
+                        onClick={toggleMenu}
+                        aria-expanded={isMenuOpen}
+                        aria-controls="mobile-menu"
+                        aria-label={isMenuOpen ? "Close menu" : "Open menu"}
+                        data-header-toggle
+                        data-open={isMenuOpen}
+                    >
+                        <span className={styles.toggleLine} aria-hidden="true" />
+                        <span className={styles.toggleLine} aria-hidden="true" />
+                    </button>
                 </div>
-            </div>
-        </header>
+            </header>
+
+            <Menu
+                isOpen={isMenuOpen}
+                onClose={closeMenu}
+                navLinks={NAV_LINKS}
+                pathname={pathname}
+                timeLabel={timeLabel}
+                onHomeClick={handleHomeClick}
+            />
+        </>
     )
 }
